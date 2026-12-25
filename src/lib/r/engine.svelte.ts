@@ -270,8 +270,9 @@ class REngine {
 						if (o.type === 'stdout' || o.type === 'stderr') {
 							output.push({ type: o.type, text: o.data });
 						} else if (o.type === 'message' || o.type === 'warning' || o.type === 'error') {
-							const msg = await (o.data as { toJs: () => Promise<unknown> }).toJs();
-							const text = String((toPlain(msg) as { message?: string })?.message ?? '').replace(/\n$/, '');
+							// Not o.data.toJs(): most conditions hold the R call that raised
+							// them, which webR can't convert to JS.
+							const text = (await this.#conditionMessage(o.data)).replace(/\n$/, '');
 							output.push({ type: o.type, text });
 						}
 					}

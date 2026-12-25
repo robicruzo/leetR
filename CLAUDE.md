@@ -584,6 +584,9 @@ It runs under webR (`.build_args` set by check.mjs) or native R
   message with `conditionMessage()` in R (a condition holds an R call, which
   webR cannot convert to JS). An earlier attempt, `captureConditions: false`,
   made webR throw message-less errors.
+  Run had the same problem until 2026-12-25 (errors showed as "This R object
+  cannot be converted to JS"): never call `toJs()` on a condition, use the
+  engine's `#conditionMessage()`.
 - **Dates failing in the browser with an empty error** (even
   `as.Date("2026-01-02")`; not even `tryCatch()` sees it, and after a few
   failures R answers everything with "evaluation nested too deeply"). An
