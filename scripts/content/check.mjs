@@ -10,9 +10,11 @@
 //   2. scripts/content/selftest.R grades every challenge with the app's own
 //      grader (src/lib/r/grader.R), so grading gaps fail the build too.
 //
-// R packages are installed from static/webr-repo/, the mirror the app ships,
-// served on a throwaway local port. So the content is checked against exactly
-// the package builds learners will run. Versions go to content/packages.lock.json.
+// R's packages come from static/webr-lib/, the very image the app ships, so the
+// content is checked against exactly the package builds learners will run. The
+// check's own extras (buildPackages) are installed from the mirror they came
+// from, vendor/webr-repo/, served on a throwaway local port. Versions go to
+// content/packages.lock.json.
 
 import { WebR } from 'webr';
 import { createHash } from 'node:crypto';
@@ -25,7 +27,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const force = process.argv.includes('--force');
 const config = JSON.parse(readFileSync(join(root, 'r-packages.json'), 'utf8'));
 const webrVersion = JSON.parse(readFileSync(join(root, 'node_modules/webr/package.json'), 'utf8')).version;
-const repoDir = join(root, 'static/webr-repo');
+const repoDir = join(root, 'vendor/webr-repo');
 const outDir = join(root, 'src/lib/generated');
 const hashFile = join(outDir, '.content-hash');
 
@@ -33,10 +35,12 @@ const tracks = readdirSync(join(root, 'content'))
 	.filter((d) => existsSync(join(root, 'content', d, 'track.yml')))
 	.sort();
 
-if (!existsSync(join(repoDir, 'bin'))) {
-	console.error('static/webr-repo is missing: run `npm run assets` first.');
+const runtimeFile = join(outDir, 'runtime.json');
+if (!existsSync(join(repoDir, 'bin')) || !existsSync(runtimeFile)) {
+	console.error('The R packages are missing: run `npm run assets` first.');
 	process.exit(2);
 }
+const { library } = JSON.parse(readFileSync(runtimeFile, 'utf8'));
 
 // ---- skip when nothing that affects the output has changed -----------------
 function filesUnder(p) {
@@ -52,7 +56,7 @@ const inputs = [
 	join(repoDir, 'bin/emscripten/contrib', config.rVersion, 'PACKAGES')
 ].flatMap(filesUnder).filter((f) => !f.endsWith('packages.lock.json'));
 const hash = createHash('sha256');
-hash.update(webrVersion);
+hash.update(webrVersion).update(library);
 for (const f of inputs) hash.update(relative(root, f)).update(readFileSync(f));
 const digest = hash.digest('hex');
 const outputs = tracks.map((t) => join(outDir, `track-${t}.json`));
@@ -92,11 +96,22 @@ let status = 0;
 try {
 	console.log(`${await rstr('R.version.string')} (webR ${webrVersion})`);
 	const pkgs = [...config.packages, ...(config.buildPackages ?? [])];
-	await webR.installPackages(pkgs, { repos: [repoUrl], quiet: true, mount: true });
+	await webR.evalRVoid(`
+		webr::mount("/usr/lib/R/site-library", ${JSON.stringify(join(root, 'static/webr-lib', `${library}.js.metadata`))})
+		.libPaths(c("/usr/lib/R/site-library", .libPaths()))
+	`);
+	const notShipped = await rstr(
+		`paste(setdiff(c(${config.packages.map((p) => `"${p}"`).join(', ')}), rownames(installed.packages())), collapse = ", ")`
+	);
+	if (notShipped) throw new Error(`Missing from the app's package image: ${notShipped}`);
+	await webR.evalRVoid('dir.create("/tmp/build-library"); .libPaths(c(.libPaths(), "/tmp/build-library"))');
+	await webR.evalRVoid(
+		`webr::install(c(${(config.buildPackages ?? []).map((p) => `"${p}"`).join(', ')}), repos = "${repoUrl}", lib = "/tmp/build-library", quiet = TRUE)`
+	);
 	const missing = await rstr(
 		`paste(setdiff(c(${pkgs.map((p) => `"${p}"`).join(', ')}), rownames(installed.packages())), collapse = ", ")`
 	);
-	if (missing) throw new Error(`Could not install from static/webr-repo: ${missing}`);
+	if (missing) throw new Error(`Could not install from vendor/webr-repo: ${missing}`);
 
 	// Record exactly what the content was checked against.
 	await run(`local({

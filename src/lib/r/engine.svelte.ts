@@ -1,7 +1,7 @@
 // The R engine: one webR instance, which runs R inside its own Web Worker so
 // the UI never blocks. Responsibilities:
-//   - boot webR from our own origin (/webr/) and install packages from our own
-//     mirror (/webr-repo/), so nothing is fetched from the internet at runtime
+//   - boot webR from our own origin (/webr/) and mount our own image of the R
+//     packages (/webr-lib/), so nothing is fetched from the internet at runtime
 //   - load the grader (grader.R) into the R session
 //   - run user code with a timeout; on timeout, interrupt R, and if R doesn't
 //     yield, kill the worker and boot a fresh one (stops `repeat {}`)
@@ -12,7 +12,7 @@ import graderSource from './grader.R?raw';
 // Shared with the content check, so the app sees the same data (penguins_sample, mpg).
 import setupSource from '../../../content/setup.R?raw';
 import { toPlain } from './convert.ts';
-import packageConfig from '../../../r-packages.json';
+import runtime from '#lib/generated/runtime.json';
 
 export type EngineStatus = 'idle' | 'booting' | 'installing' | 'ready' | 'busy' | 'restarting' | 'error';
 
@@ -123,18 +123,17 @@ class REngine {
 		const origin = new URL(resolve('/'), location.href).href.replace(/\/$/, '');
 		const webR = new WebR({
 			baseUrl: `${origin}/webr/`,
-			repoUrl: `${origin}/webr-repo/`,
 			interactive: false
 		});
 		await webR.init();
 
 		this.status = 'installing';
 		this.detail = 'Loading packages…';
-		await webR.installPackages(packageConfig.packages, {
-			repos: [`${origin}/webr-repo/`],
-			quiet: true,
-			mount: true
-		});
+		// All packages in one image (scripts/fetch-assets.mjs), mounted as a library.
+		await webR.evalRVoid(`
+			webr::mount("/usr/lib/R/site-library", "${origin}/webr-lib/${runtime.library}.js.metadata")
+			.libPaths(c("/usr/lib/R/site-library", .libPaths()))
+		`);
 		await webR.evalRVoid(`
 			options(cli.num_colors = 1, crayon.enabled = FALSE, width = 80,
 			        warn = 1, pillar.advice = FALSE, lifecycle_verbosity = "quiet")

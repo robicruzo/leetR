@@ -34,7 +34,7 @@ jobs:
       - name: Cache the mirrored R packages
         uses: actions/cache@v4
         with:
-          path: static/webr-repo
+          path: vendor/webr-repo
           key: webr-repo-${{ hashFiles('r-packages.json', 'package-lock.json') }}
 
       - run: npm ci

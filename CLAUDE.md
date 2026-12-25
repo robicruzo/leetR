@@ -193,8 +193,8 @@ content/
       anim.yml              # animation script
       challenges.yml        # exactly 8 challenges
 scripts/content/
-  check.mjs                 # `npm run content`: serves static/webr-repo locally, installs from it in
-                            #   webR (Node), runs build.R + selftest.R per track, writes
+  check.mjs                 # `npm run content`: mounts the app's package image in webR
+                            #   (Node), runs build.R + selftest.R per track, writes
                             #   src/lib/generated/track-<dir>.json (git-ignored); skips if inputs unchanged
   build.R                   # all content checks (section below); also runs under native R
   selftest.R                # grades every challenge with src/lib/r/grader.R (see below)
@@ -209,7 +209,11 @@ src/routes/t/[track]/...    # track home, placement, lesson, editor workspace, r
 
 `npm run dev` / `npm run build` run `assets` then `content` first. Packages:
 `r-packages.json` has `packages` (app runtime) and `buildPackages` (content
-check only); `scripts/fetch-assets.mjs` mirrors both from repo.r-wasm.org.
+check only); `scripts/fetch-assets.mjs` mirrors both from repo.r-wasm.org into
+`vendor/webr-repo/` (not shipped), then combines the app's packages (without
+vignettes and C headers) into one image, `static/webr-lib/library-<hash>`, which
+R mounts in one step. `src/lib/generated/runtime.json` holds the webR version
+and the image's name; the engine, the service worker and check.mjs read it.
 
 **Grading a track challenge** (`.leetr$grade_snippet`):
 1. `forbid`/`require` on all terminal parse tokens (same rule as build.R).
@@ -598,12 +602,21 @@ It runs under webR (`.build_args` set by check.mjs) or native R
   `count(name = name.x)` looks for an object `name.x`. Count, then
   `rename()`.
 - **Updates and the service worker:** right after a deploy, the old worker
-  still controls an open or installed app. A page that is new in the update
-  comes from the network (new code), while the R package index came from the
-  old cache, so a newly added package was missing and R failed to start
-  ("no package called forcats", seen live 2026-11-27). The index
-  (`webr-repo/.../PACKAGES*`) is now fetched network-first, with the cache
-  as offline fallback. Other files are content-hashed or versioned by name.
+  still controls an open or installed app, so a page can mix new code from
+  the network with old cached files. That once left R without a newly added
+  package ("no package called forcats", seen live 2026-11-27). The package
+  image's name now contains a hash of its contents and the new code asks for
+  it by that name, so an old copy can't be served by mistake.
+- **Keep R in its own cache.** The cache used to be named after the site
+  version, so every deploy downloaded all 106 MB again (GitHub Pages changes
+  every file's ETag on each deploy, so the HTTP cache can't help either).
+  R and the packages now live in `leetr-runtime-<webR>-<image>`, which
+  outlives deploys. Checked 2026-12-25 with two builds in a row.
+- **Timing R's start-up:** a repeat visit takes 2.3 s (2.8 s before the
+  image), nearly all of it loading packages into memory; that can't be
+  stored between visits. Measure with no debugger attached to the worker:
+  with DevTools (or CDP) attached the same visit takes 4.6 s, because webR's
+  loader throws and catches thousands of errors (`isImmutableGlobal`).
 - A verb that renames every column renames the hidden `.id` too:
   `clean_names()` turned it into `id`. build.R now fails such a step; in an
   animation use `rename_with(make_clean_names, -.id)`.

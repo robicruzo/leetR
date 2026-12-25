@@ -12,6 +12,8 @@
 	onMount(() => {
 		if (!dev && 'serviceWorker' in navigator) {
 			navigator.serviceWorker.register(resolve('/') + 'service-worker.js', { type: 'module' }).then(() => {
+				// Ask the browser not to clear the downloaded R files when it needs space.
+				void navigator.storage?.persist?.();
 				// The service worker adds the COOP/COEP headers. The first visit isn't
 				// isolated yet, so reload once it controls the page.
 				if (!crossOriginIsolated && navigator.serviceWorker.controller === null) {

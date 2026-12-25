@@ -1,7 +1,8 @@
 
 // One service worker, two jobs:
 //   1. Offline: precache the app shell, every prerendered page, the webR
-//      runtime and the mirrored R packages, then serve cache-first.
+//      runtime and the R package image, then serve cache-first. R and its
+//      packages (~90 MB) live in a cache of their own that outlives deploys.
 //   2. Cross-origin isolation: add COOP/COEP headers to every response so the
 //      page gets SharedArrayBuffer (webR's fast channel + interrupts) even on
 //      static hosts that can't set headers, like GitHub Pages.
@@ -10,10 +11,15 @@ import { self as sw } from '$app/service-worker';
 import { immutable, assets, prerendered } from '$app/manifest';
 import { version } from '$app/env';
 import { resolve } from '$app/paths';
+import runtime from '#lib/generated/runtime.json';
 
 // Manifest paths are relative to the base path.
 const base = resolve('/').replace(/\/$/, '');
 const CACHE = `leetr-${version}`;
+// Named by what is in it, not by the site version: a deploy that leaves R and
+// the packages alone keeps this cache, so nobody downloads them again.
+const RUNTIME = `leetr-runtime-${runtime.webr}-${runtime.library}`;
+const isRuntime = (path: string) => path.startsWith(`${base}/webr/`) || path.startsWith(`${base}/webr-lib/`);
 const ASSETS = [...new Set([...immutable, ...assets, ...prerendered].map((f) => base + '/' + f.path.replace(/^\//, '')))].filter(
 	(p) => !p.endsWith('/.version')
 );
@@ -21,11 +27,16 @@ const ASSETS = [...new Set([...immutable, ...assets, ...prerendered].map((f) => 
 sw.addEventListener('install', (event) => {
 	event.waitUntil(
 		(async () => {
-			const cache = await caches.open(CACHE);
-			// Add in small batches: ~70 MB in one addAll() is fragile.
-			for (let i = 0; i < ASSETS.length; i += 20) {
-				await cache.addAll(ASSETS.slice(i, i + 20));
-			}
+			// Add in small batches: ~90 MB in one addAll() is fragile.
+			const add = async (cache: Cache, paths: string[]) => {
+				for (let i = 0; i < paths.length; i += 20) await cache.addAll(paths.slice(i, i + 20));
+			};
+			await add(await caches.open(CACHE), ASSETS.filter((p) => !isRuntime(p)));
+			// Only what is missing: after a deploy usually nothing, and an
+			// interrupted first download picks up where it stopped.
+			const cache = await caches.open(RUNTIME);
+			const have = new Set((await cache.keys()).map((r) => new URL(r.url).pathname));
+			await add(cache, ASSETS.filter((p) => isRuntime(p) && !have.has(p)));
 			await sw.skipWaiting();
 		})()
 	);
@@ -34,7 +45,7 @@ sw.addEventListener('install', (event) => {
 sw.addEventListener('activate', (event) => {
 	event.waitUntil(
 		(async () => {
-			for (const key of await caches.keys()) if (key !== CACHE) await caches.delete(key);
+			for (const key of await caches.keys()) if (key !== CACHE && key !== RUNTIME) await caches.delete(key);
 			await sw.clients.claim();
 		})()
 	);
@@ -67,25 +78,6 @@ async function fromCache(cached: Response, req: Request): Promise<Response> {
 	return new Response(buf.slice(start, end + 1), { status: 206, statusText: 'Partial Content', headers });
 }
 
-// The R package index is the one file that changes without changing its name.
-// During an update the old service worker still controls the page, so a page
-// that is new in the update (fetched from the network) could get the old,
-// cached index and fail to find a newly added package. Fetch it network-first,
-// and fall back to the cache only when offline.
-const PACKAGE_INDEX = /\/webr-repo\/.*\/PACKAGES(\.gz|\.rds)?$/;
-
-async function networkFirst(req: Request, cache: Cache): Promise<Response> {
-	try {
-		const res = await fetch(req, { cache: 'no-cache' });
-		if (res.ok && req.method === 'GET') cache.put(req, res.clone());
-		return isolate(res);
-	} catch (err) {
-		const cached = await cache.match(req.url, { ignoreVary: true });
-		if (cached) return isolate(await fromCache(cached, req));
-		throw err;
-	}
-}
-
 sw.addEventListener('fetch', (event) => {
 	const req = event.request;
 	if (req.method !== 'GET' && req.method !== 'HEAD') return;
@@ -94,8 +86,7 @@ sw.addEventListener('fetch', (event) => {
 
 	event.respondWith(
 		(async () => {
-			const cache = await caches.open(CACHE);
-			if (PACKAGE_INDEX.test(url.pathname)) return networkFirst(req, cache);
+			const cache = await caches.open(isRuntime(url.pathname) ? RUNTIME : CACHE);
 			// Cache keys are GET requests; match HEAD/Range requests against them by URL.
 			const key = req.method === 'GET' && !req.headers.has('Range') ? req : req.url;
 			// ignoreVary: hosts often send `Vary: Origin`, and module imports carry an

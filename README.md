@@ -12,7 +12,7 @@ It has two kinds of content:
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm run build      # static site in build/ (~88 MB, nearly all of it R)
+npm run build      # static site in build/ (~93 MB, nearly all of it R)
 npm run preview
 ```
 
@@ -21,9 +21,11 @@ npm run preview
 `npm run assets`:
 
 1. copies the webR runtime from `node_modules/webr/dist` into `static/webr/`
-2. mirrors the R packages in [`r-packages.json`](r-packages.json) (`packages` for the app, `buildPackages` for the content check), plus their recursive dependencies, from `repo.r-wasm.org` into `static/webr-repo/`
+2. mirrors the R packages in [`r-packages.json`](r-packages.json) (`packages` for the app, `buildPackages` for the content check), plus their recursive dependencies, from `repo.r-wasm.org` into `vendor/webr-repo/`
+3. combines the app's packages into one filesystem image, `static/webr-lib/library-<hash>`, which R mounts in a single step at start-up
+4. writes `src/lib/generated/runtime.json` (webR version and image name)
 
-`npm run content` ([`scripts/content/check.mjs`](scripts/content/check.mjs)) checks every track inside webR, using the same package files the app ships, and writes `src/lib/generated/track-*.json`. It fails the build if:
+`npm run content` ([`scripts/content/check.mjs`](scripts/content/check.mjs)) checks every track inside webR, using the same package image the app ships, and writes `src/lib/generated/track-*.json`. It fails the build if:
 
 - an animation step or a solution doesn't run;
 - a predict answer or a `verify` line disagrees with R;
@@ -32,7 +34,9 @@ npm run preview
 
 It records package versions in [`content/packages.lock.json`](content/packages.lock.json), and skips itself when nothing changed (`-- --force` to rerun). The same checks run under native R with `Rscript scripts/content/build.R content/02-wrangling out.json`.
 
-The generated folders (`static/webr`, `static/webr-repo` and `src/lib/generated`) are git-ignored. At runtime nothing is fetched from the internet: webR loads from `/webr/` and installs packages from `/webr-repo/`.
+The generated folders (`static/webr`, `static/webr-lib`, `vendor/webr-repo` and `src/lib/generated`) are git-ignored. At runtime nothing is fetched from the internet: webR loads from `/webr/` and mounts its packages from `/webr-lib/`.
+
+The service worker keeps R and the packages (~90 MB) in a cache named after the webR version and the package image, separate from the site's own cache. So they are downloaded once, and again only when webR or the packages change, not on every deploy. Each visit still has to start R and load the packages into memory (about 2 s), because a page's memory ends with the page.
 
 ## How it fits together
 
@@ -125,6 +129,5 @@ On each case the grader calls both the user's function and the reference, then c
 ## Known gaps / next steps
 
 - Tracks 1–6 and 11 are written; Tracks 7–10 (programming, R internals, statistics, capstones) are not. CLAUDE.md §4 has the curriculum and §7 the next steps.
-- `yaml` and `jsonlite` are mirrored for the content check, so the app also precaches them (about 1 MB it never uses).
 - The soft interrupt didn't stop a bare `repeat {}` in testing, so the worker-restart fallback is what actually ends runaway loops.
 - `grader.R` runs in the same R session as user code. A determined user can tamper with `.leetr`. That's fine for practice, but don't use it for anything high-stakes.
