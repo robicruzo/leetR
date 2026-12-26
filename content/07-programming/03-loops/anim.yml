@@ -1,0 +1,34 @@
+data: 'tibble(i = 1:4, x = c(3, 1, 4, 2))'
+steps:
+  - code: ""
+    show: "x <- c(3, 1, 4, 2)"
+    caption: "Four values and their positions, i."
+  - code: 'mutate(v = x)'
+    show: "for (v in x) {"
+    caption: "Each round, v receives a copy of one element: 3 in round 1, then 1, then 4, then 2. The rows show the four rounds."
+    skill: lp-for
+  - code: 'mutate(v = v * 10)'
+    show: "  v <- v * 10"
+    caption: "The body changes the copy. x is untouched, and the next round overwrites v, so this work is lost."
+    skill: lp-for
+  - from_data: true
+    code: 'mutate(out = 0)'
+    show: "out <- numeric(length(x))"
+    caption: "To keep results, first make a place for them: a vector of zeros as long as x."
+    skill: lp-prealloc
+  - code: 'mutate(out = if_else(i <= 1, x * 10, out))'
+    show: "for (i in seq_along(x)) out[i] <- x[i] * 10   # i = 1"
+    caption: "Now loop over positions instead of values. In round 1, i is 1: read x[1], write out[1]."
+    skill: lp-seq
+  - code: 'mutate(out = if_else(i <= 2, x * 10, out))'
+    show: "for (i in seq_along(x)) out[i] <- x[i] * 10   # i = 2"
+    caption: "Round 2 fills the second place. Nothing that is already there moves or is copied."
+    skill: lp-prealloc
+  - code: 'mutate(out = x * 10)'
+    show: "for (i in seq_along(x)) out[i] <- x[i] * 10   # done"
+    caption: "After four rounds every place is filled. For this job x * 10 does the same without a loop."
+  - from_data: true
+    code: 'mutate(total = cumsum(x))'
+    show: "total[i] <- total[i - 1] + x[i]"
+    caption: "Loops are worth writing when a round needs the result of the round before, like this running total: 3, then 3 + 1, then 4 + 4, then 8 + 2."
+    skill: lp-state

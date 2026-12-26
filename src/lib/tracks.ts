@@ -72,9 +72,23 @@ export interface TrackChallenge {
 	data: string;
 	forbid: string[] | null;
 	require: string[] | null;
-	compare: { ignore_row_order?: boolean; ignore_column_order?: boolean; labels?: string[]; theme?: string[] } | null;
+	compare: {
+		ignore_row_order?: boolean;
+		ignore_column_order?: boolean;
+		labels?: string[];
+		theme?: string[];
+		conditions?: boolean;
+		condition_text?: boolean;
+	} | null;
 	robust: boolean | null;
 	uses?: string[] | null; // other datasets the challenge needs (joins)
+	// Function challenges (see SnippetOptions): define `fn`; graded by calls.
+	fn?: string;
+	calls?: string[];
+	more?: string[] | null;
+	random?: string | null;
+	random_call?: string | null;
+	runs?: number | null;
 	plot?: boolean; // the answer is a ggplot (graded on what ggplot computes)
 	dims?: string;
 	expected?: string;
@@ -156,23 +170,32 @@ export function snippetOptions(ch: TrackChallenge): SnippetOptions {
 		require: ch.require ?? undefined,
 		robust: ch.robust === false ? false : undefined,
 		labels: ch.compare?.labels ?? undefined,
-		theme: ch.compare?.theme ?? undefined
+		theme: ch.compare?.theme ?? undefined,
+		fn: ch.fn ?? undefined,
+		calls: ch.calls ?? undefined,
+		more: ch.more ?? undefined,
+		random: ch.random ?? undefined,
+		random_call: ch.random_call ?? undefined,
+		runs: ch.runs ?? undefined,
+		conditions: ch.compare?.conditions ?? undefined,
+		condition_text: ch.compare?.condition_text ?? undefined
 	};
 }
 
 /**
- * The datasets to show next to a challenge. A predict challenge without its
- * own data defaults to penguins, so show only the ones its code names.
+ * The datasets to show next to a challenge. A predict or function challenge
+ * without its own data defaults to penguins, so show only the ones it names.
  */
 export function shownData(ch: TrackChallenge): string[] {
 	const all = [ch.data, ...(ch.uses ?? [])];
-	if (ch.type !== 'predict') return all;
-	return all.filter((d) => new RegExp(`\\b${d}\\b`).test(ch.code ?? ''));
+	if (ch.type !== 'predict' && !ch.fn) return all;
+	const text = [ch.code, ...(ch.calls ?? [])].join('\n');
+	return all.filter((d) => new RegExp(`\\b${d}\\b`).test(text));
 }
 
 /** What the editor starts with. */
 export function starterCode(ch: TrackChallenge) {
-	return ch.type === 'fix' && ch.starter ? ch.starter : `${ch.data} |>\n  `;
+	return ch.starter ?? (ch.fn ? `${ch.fn} <- function() {\n  \n}\n` : `${ch.data} |>\n  `);
 }
 
 /** Key under which a predict-type challenge's answer is saved (lesson page and workspace share it). */

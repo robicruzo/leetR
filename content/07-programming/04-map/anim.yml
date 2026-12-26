@@ -1,0 +1,24 @@
+data: 'tibble(column = names(penguins), values = unname(as.list(penguins)))'
+steps:
+  - code: ""
+    show: "penguins   # as a list"
+    caption: "A data frame is a list of columns. Here each row of the picture is one element of that list: 8 columns, each a vector of 344 values."
+    skill: mp-map
+  - code: 'mutate(`map()` = map(values, is.numeric))'
+    show: "map(penguins, is.numeric)"
+    caption: "map() hands each element to is.numeric() and stores each answer in a list. <lgl [1]> means: a logical vector of length 1."
+    skill: mp-map
+  - code: 'mutate(`map_lgl()` = map_lgl(values, is.numeric)) |> select(-`map()`)'
+    show: "map_lgl(penguins, is.numeric)"
+    caption: "Every answer is a single TRUE or FALSE, so map_lgl() can return a plain logical vector. That is easier to work with than a list."
+    skill: mp-suffix
+  - code: 'filter(`map_lgl()`)'
+    show: "penguins[map_lgl(penguins, is.numeric)]"
+    caption: "A logical vector can pick elements: five columns are numeric."
+  - code: 'mutate(mean = map_dbl(values, mean))'
+    show: "map_dbl(numeric_columns, mean)"
+    caption: "mean() runs once per column. Four of them contain NAs, so their mean is NA. year has none."
+  - code: 'mutate(mean = map_dbl(values, \(x) mean(x, na.rm = TRUE)))'
+    show: "map_dbl(numeric_columns, \\(x) mean(x, na.rm = TRUE))"
+    caption: "\\(x) is short for function(x). The small function gets one column at a time as x, and says exactly how to call mean()."
+    skill: mp-anon

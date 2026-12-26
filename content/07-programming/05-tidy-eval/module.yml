@@ -1,0 +1,77 @@
+id: 05-tidy-eval
+title: "Tidy evaluation: your own dplyr functions"
+key_idea: >-
+  In filter(penguins, year == 2007), year is not a variable you made: dplyr
+  looks it up among the columns first. This is called data masking. It is
+  handy when you type, but inside your own function it goes wrong, because
+  dplyr then searches for a column with the name of your argument. {{ var }}
+  tells it to use the column that the caller typed. If the caller passes the
+  name as text instead, use .data[[var]].
+subskills:
+  - {id: te-mask, name: "dplyr looks a name up in the data first"}
+  - {id: te-embrace, name: "{{ }} passes on a column the caller typed"}
+  - {id: te-string, name: ".data[[ ]] takes a column whose name is text"}
+  - {id: te-names, name: "\"mean_{{ var }}\" := names a new column"}
+  - {id: te-many, name: "... and across({{ }}) pass on several columns"}
+readings:
+  - {label: "r4ds 25.3, Data frame functions", url: "https://r4ds.hadley.nz/functions.html#data-frame-functions"}
+  - {label: "Programming with dplyr", url: "https://dplyr.tidyverse.org/articles/programming.html"}
+  - {label: "STAT 7500 primer ch. 11 (statistical programming)", url: ""}
+
+predict:
+  skill: te-mask
+  show_data: true
+  code: |
+    df <- tibble(var = c(1, 3, 8), mass = c(10, 30, 50))
+    mean_of <- function(data, var) {
+      data |> summarise(m = mean(var))
+    }
+    mean_of(df, mass)
+  ask: "The caller asks for mass, but the table also has a column called var. What is m?"
+  options:
+    - {choice: "4", correct: true}
+    - choice: "30"
+      misconception: argument-is-replaced
+      probe: "30 is the mean of mass. mean(var) is evaluated inside summarise(). Where does summarise() look for the name var first?"
+    - choice: "An error: object 'mass' not found"
+      misconception: always-fails
+      probe: "That happens when the table has no column called var. Does this table have one?"
+  verify: 'result$m'
+
+probes:
+  - id: p-env
+    skill: te-mask
+    ask: "x <- 3. How many rows does tibble(x = 1:5) |> filter(x > x) return?"
+    options:
+      - {choice: "0", correct: true}
+      - choice: "2"
+        misconception: right-side-is-my-variable
+        probe: "How could dplyr know that you mean the column on the left but your own variable on the right?"
+      - choice: "5"
+        misconception: comparison-with-self-true
+        probe: "Both names are the column. Is a number ever greater than itself?"
+    right_followup: "Are you sure? How would you say that the second x is your own variable?"
+    explain: >-
+      Both names find the column first, so each value is compared with
+      itself, and nothing is greater than itself. To be explicit, write
+      .data$x for the column and .env$x for the variable outside:
+      filter(x > .env$x) returns 2 rows.
+    verify: '{ x <- 3; paste(nrow(tibble(x = 1:5) |> filter(x > x)), nrow(tibble(x = 1:5) |> filter(x > .env$x))) == "0 2" }'
+  - id: p-text-embraced
+    skill: te-string
+    ask: "mean_of <- function(data, var) data |> summarise(m = mean({{ var }})). What does mean_of(mpg, \"hwy\") give, with quotes around hwy?"
+    options:
+      - {choice: "NA, with a warning", correct: true}
+      - choice: "The mean of hwy, 23.4"
+        misconception: text-is-a-column
+        probe: "{{ var }} puts in exactly what the caller typed. So R computes mean(\"hwy\"). What is the average of a word?"
+      - choice: "An error: hwy not found"
+        misconception: text-is-looked-up
+        probe: "Is \"hwy\" in quotes a name R has to look up, or already a value?"
+    right_followup: "Are you sure? How must the function change so that \"hwy\" works?"
+    explain: >-
+      {{ var }} passes on what was typed, here the text "hwy". So summarise()
+      computes mean("hwy"), which is NA with a warning. For a column name
+      stored as text, use .data[[var]]: it takes the column out of the data
+      by its name, like [[ ]] does.
+    verify: '{ f <- function(data, var) data |> summarise(m = mean({{ var }})); g <- function(data, var) data |> summarise(m = mean(.data[[var]])); is.na(suppressWarnings(f(mpg, "hwy"))$m) && round(g(mpg, "hwy")$m, 1) == 23.4 }'

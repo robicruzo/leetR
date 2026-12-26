@@ -1,0 +1,122 @@
+- id: mp-count-na
+  tier: warm-up
+  type: write
+  skill: mp-suffix
+  prompt: "For every column of penguins, the number of missing values, as a named integer vector. Use a map function."
+  hint: "sum(is.na(x)) counts the NAs in one column x, and it returns an integer."
+  starter: |
+    map_int(penguins, )
+  solution: |
+    map_int(penguins, \(x) sum(is.na(x)))
+
+- id: mp-type
+  tier: warm-up
+  type: predict
+  skill: mp-map
+  prompt: "Three numbers go in. What does class() say about what comes out?"
+  code: |
+    doubled <- map(1:3, \(x) x * 2)
+    class(doubled)
+  options: ["list", "numeric", "integer"]
+  verify: 'result'
+  explain: "map() always returns a list, whatever the function returns. Use map_dbl() for a numeric vector."
+
+- id: mp-r-films
+  tier: core
+  type: write
+  skill: mp-anon
+  data: starwars
+  prompt: >-
+    starwars$films is a list with one character vector per character. For
+    every character, count their films whose title starts with "R". Return an
+    integer vector.
+  hint: "For one character's films f, sum(str_starts(f, \"R\")) is the count."
+  starter: |
+    starwars$films
+  solution: |
+    map_int(starwars$films, \(f) sum(str_starts(f, "R")))
+
+- id: mp-fix-suffix
+  tier: core
+  type: fix
+  skill: mp-suffix
+  data: starwars
+  prompt: "This should give the first film of every starwars character, as a character vector, but it stops with an error. Fix it."
+  hint: "What does f[1] return: a number or text? And which suffix promises that?"
+  starter: |
+    map_dbl(starwars$films, \(f) f[1])
+  solution: |
+    map_chr(starwars$films, \(f) f[1])
+
+- id: mp-more-films
+  tier: core
+  type: constrained
+  skill: mp-two
+  data: starwars
+  prompt: >-
+    For every starwars character: do they appear in more films than they
+    have vehicles? films and vehicles are both list-columns. Return a logical
+    vector, using map2_lgl().
+  hint: "map2_lgl(first list, second list, \\(f, v) …) gives you one character's films and vehicles at a time."
+  starter: |
+    map2_lgl(starwars$films, starwars$vehicles, )
+  solution: |
+    map2_lgl(starwars$films, starwars$vehicles, \(f, v) length(f) > length(v))
+  require: ["map2_lgl"]
+
+- id: mp-bind-rows
+  tier: stretch
+  type: predict
+  skill: mp-bind
+  prompt: "The function makes a table with i rows. How many rows are there after list_rbind()?"
+  code: |
+    map(1:3, \(i) tibble(group = i, x = seq_len(i))) |>
+      list_rbind() |>
+      nrow()
+  options: ["6", "3", "9"]
+  verify: 'result'
+  explain: "map() returns three tables with 1, 2 and 3 rows, and list_rbind() stacks them: 1 + 2 + 3 = 6."
+
+- id: mp-slopes
+  tier: stretch
+  type: constrained
+  skill: mp-bind
+  prompt: >-
+    For each species, fit a line of body mass on flipper length:
+    lm(body_mass_g ~ flipper_length_mm, data = d), where d holds the
+    penguins of that species. Return a tibble with the columns species
+    (text) and slope (coef(fit)[[2]]).
+  hint: "split(penguins, penguins$species) is a named list of three tables. Map over it, return a one-row tibble each time, then list_rbind(names_to = \"species\")."
+  starter: |
+    split(penguins, penguins$species) |>
+      map()
+  solution: |
+    split(penguins, penguins$species) |>
+      map(\(d) {
+        fit <- lm(body_mass_g ~ flipper_length_mm, data = d)
+        tibble(slope = coef(fit)[[2]])
+      }) |>
+      list_rbind(names_to = "species")
+  compare: {ignore_row_order: true}
+  require: ["map", "list_rbind"]
+
+- id: mp-correlations
+  tier: brain-melter
+  type: write
+  skill: mp-two
+  prompt: >-
+    Compare the four measurements bill_length_mm, bill_depth_mm,
+    flipper_length_mm and body_mass_g with one another. Return a tibble with
+    the columns x, y and r: one row for each of the 6 pairs, r being their
+    correlation. Use cor(a, b, use = "complete.obs"), and put the pair in
+    the order that makes x < y alphabetically.
+  hint: "expand_grid(x = cols, y = cols) makes all 16 combinations, and filter(x < y) keeps each pair once. Then map2_dbl() over x and y, taking the columns out with penguins[[a]]."
+  starter: |
+    cols <- c("bill_length_mm", "bill_depth_mm", "flipper_length_mm", "body_mass_g")
+
+  solution: |
+    cols <- c("bill_length_mm", "bill_depth_mm", "flipper_length_mm", "body_mass_g")
+    expand_grid(x = cols, y = cols) |>
+      filter(x < y) |>
+      mutate(r = map2_dbl(x, y, \(a, b) cor(penguins[[a]], penguins[[b]], use = "complete.obs")))
+  compare: {ignore_row_order: true}

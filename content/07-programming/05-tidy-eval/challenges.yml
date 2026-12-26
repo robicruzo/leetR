@@ -1,0 +1,164 @@
+- id: te-fix-embrace
+  tier: warm-up
+  type: fix
+  skill: te-embrace
+  prompt: "mean_of(df, var) should return a one-row tibble with the mean of the chosen column, m, ignoring NAs. It fails instead. Fix it."
+  hint: "summarise() should use the column the caller typed, not look for one called var."
+  fn: mean_of
+  calls:
+    - mean_of(penguins, body_mass_g)
+    - mean_of(mpg, hwy)
+  more:
+    - 'mean_of(tibble(var = 1:3, mass = 4:6), mass)'
+  starter: |
+    mean_of <- function(df, var) {
+      df |> summarise(m = mean(var, na.rm = TRUE))
+    }
+  solution: |
+    mean_of <- function(df, var) {
+      df |> summarise(m = mean({{ var }}, na.rm = TRUE))
+    }
+
+- id: te-name-predict
+  tier: warm-up
+  type: predict
+  skill: te-names
+  prompt: "What is the new column called?"
+  code: |
+    mean_of <- function(df, var) {
+      df |> summarise("mean_{{ var }}" := mean({{ var }}))
+    }
+    names(mean_of(mpg, hwy))
+  options: ["mean_hwy", "mean_var", "mean_{{ var }}"]
+  verify: 'result'
+  explain: "{{ var }} inside the text is replaced by the name the caller typed: hwy."
+
+- id: te-mean-by
+  tier: core
+  type: write
+  skill: te-embrace
+  prompt: >-
+    Write mean_by(df, group, var), which returns the mean of var in each
+    group, ignoring NAs. The result has two columns: the grouping column and
+    mean. Rows may be in any order.
+  hint: "Both arguments are columns the caller typed, so both need {{ }}: also in .by or group_by()."
+  fn: mean_by
+  calls:
+    - mean_by(penguins, species, body_mass_g)
+    - mean_by(mpg, class, cty)
+  more:
+    - mean_by(starwars, gender, height)
+  compare: {ignore_row_order: true}
+  solution: |
+    mean_by <- function(df, group, var) {
+      df |>
+        summarise(mean = mean({{ var }}, na.rm = TRUE), .by = {{ group }})
+    }
+
+- id: te-top-rows
+  tier: core
+  type: write
+  skill: te-string
+  prompt: >-
+    Write top_rows(df, col, n = 3), where col is the name of a column as
+    text, such as "hwy". It returns the n rows with the largest values of
+    that column, including ties, like slice_max() does.
+  hint: "slice_max() wants a column. .data[[col]] is the column whose name is stored in col."
+  fn: top_rows
+  calls:
+    - top_rows(penguins, "body_mass_g")
+    - top_rows(mpg, "hwy", 2)
+  more:
+    - top_rows(starwars, "height", n = 1)
+  solution: |
+    top_rows <- function(df, col, n = 3) {
+      df |> slice_max(.data[[col]], n = n)
+    }
+
+- id: te-count-prop
+  tier: core
+  type: write
+  skill: te-many
+  prompt: >-
+    Write count_prop(df, ...), which counts the rows for each combination of
+    the columns given in ..., and adds a column prop: the share of all rows.
+  hint: "count() accepts several columns, so pass ... straight on to it. No {{ }} needed."
+  fn: count_prop
+  calls:
+    - count_prop(penguins, species)
+    - count_prop(penguins, island, species)
+  more:
+    - count_prop(mpg, drv, cyl)
+  compare: {ignore_row_order: true}
+  solution: |
+    count_prop <- function(df, ...) {
+      df |>
+        count(...) |>
+        mutate(prop = n / sum(n))
+    }
+
+- id: te-add-z
+  tier: stretch
+  type: write
+  skill: te-names
+  prompt: >-
+    Write add_z(df, var), which adds a standardised copy of a column at the
+    end of the table: subtract its mean, then divide by its standard
+    deviation, ignoring NAs. The new column has the old name plus _z, for
+    example hwy_z.
+  hint: "In mutate(), the name goes on the left of := as text: \"{{ var }}_z\" := …"
+  fn: add_z
+  calls:
+    - add_z(select(mpg, model, hwy), hwy)
+    - add_z(select(penguins, body_mass_g), body_mass_g)
+  more:
+    - add_z(tibble(a = c(1, 2, 3), b = 4:6), a)
+  solution: |
+    add_z <- function(df, var) {
+      df |>
+        mutate("{{ var }}_z" := ({{ var }} - mean({{ var }}, na.rm = TRUE)) / sd({{ var }}, na.rm = TRUE))
+    }
+
+- id: te-mean-all
+  tier: stretch
+  type: write
+  skill: te-many
+  prompt: >-
+    Write mean_all(df, cols), which returns one row with the mean of every
+    chosen column, ignoring NAs, under the columns' own names. cols can be
+    anything select() understands: c(cty, hwy), starts_with("bill"), …
+  hint: "across() takes a selection as its first argument: across({{ cols }}, …)."
+  fn: mean_all
+  calls:
+    - mean_all(penguins, starts_with("bill"))
+    - mean_all(mpg, c(cty, hwy))
+  more:
+    - mean_all(penguins, where(is.numeric))
+  solution: |
+    mean_all <- function(df, cols) {
+      df |>
+        summarise(across({{ cols }}, \(x) mean(x, na.rm = TRUE)))
+    }
+
+- id: te-mean-bars
+  tier: brain-melter
+  type: write
+  skill: te-embrace
+  prompt: >-
+    {{ }} works in aes() too. Write mean_bars(df, group, var), which draws a
+    bar chart: one bar per group, as high as the group's mean of var,
+    ignoring NAs. The bars go from the highest to the lowest.
+  hint: "First summarise by group, then plot with geom_col(). For the order, fct_reorder({{ group }}, m, .desc = TRUE) on the x axis."
+  fn: mean_bars
+  calls:
+    - mean_bars(penguins, species, body_mass_g)
+    - mean_bars(mpg, class, hwy)
+  more:
+    - mean_bars(mpg, drv, cty)
+  solution: |
+    mean_bars <- function(df, group, var) {
+      df |>
+        summarise(m = mean({{ var }}, na.rm = TRUE), .by = {{ group }}) |>
+        ggplot(aes(fct_reorder({{ group }}, m, .desc = TRUE), m)) +
+        geom_col()
+    }

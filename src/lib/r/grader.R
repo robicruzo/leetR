@@ -391,7 +391,12 @@ local(envir = .leetr, {
   }
 
   normalize <- function(x) {
-    if (is.data.frame(x)) x <- tibble::as_tibble(dplyr::ungroup(x))
+    if (is.data.frame(x)) {
+      x <- tibble::as_tibble(dplyr::ungroup(x))
+      # A column can carry names (map_dbl() over a named list), which a printed
+      # table doesn't show. Don't mark an answer wrong for them.
+      for (i in seq_along(x)) if (!is.data.frame(x[[i]]) && !is.null(names(x[[i]]))) x[[i]] <- unname(x[[i]])
+    }
     x
   }
 
@@ -580,5 +585,211 @@ local(envir = .leetr, {
       if (res$visible) print(res$value)
     }
     invisible(NULL)
+  }
+
+  # ===========================================================================
+  # Function challenges in the tracks (Track 7).
+  #
+  # The learner defines a function, and the grader makes the same calls to
+  # theirs and to the reference. A call is R code, such as
+  # `mean_by(penguins, species)`, not a list of ready-made arguments, so it
+  # can pass bare column names. What counts as the result of a call is what a
+  # user of the function would notice: its value or its error and, when a
+  # challenge asks for it, its warnings and messages.
+  # ===========================================================================
+
+  # Evaluate one call where the functions in `env` are visible.
+  try_call <- function(call, env, vars = list()) {
+    here <- list2env(vars, parent = env)
+    out <- list(value = NULL, error = NULL, warnings = character(), messages = character())
+    set.seed(1)
+    utils::capture.output(
+      out$value <- tryCatch(
+        withCallingHandlers(
+          eval(parse(text = call, keep.source = FALSE), envir = here),
+          warning = function(w) {
+            out$warnings <<- c(out$warnings, conditionMessage(w))
+            invokeRestart("muffleWarning")
+          },
+          message = function(m) {
+            out$messages <<- c(out$messages, sub("\n$", "", conditionMessage(m)))
+            invokeRestart("muffleMessage")
+          }
+        ),
+        error = function(e) { out$error <<- conditionMessage(e); NULL }
+      )
+    )
+    out
+  }
+
+  print_value <- function(x) {
+    if (inherits(x, "ggplot")) return("(a plot)")
+    if (is.data.frame(x)) x <- normalize(x)
+    paste(utils::capture.output(print(x)), collapse = "\n")
+  }
+
+  quoted <- function(x) paste0("\"", x, "\"", collapse = ", ")
+
+  # NA and NA_real_ (or NA_character_) print the same, so a call that returns
+  # one where the reference returns the other is not wrong. Give x the type of
+  # y when both are plain vectors of nothing but NAs, also column by column.
+  match_na_type <- function(x, y) {
+    if (is.data.frame(x) && is.data.frame(y)) {
+      for (col in intersect(names(x), names(y))) x[[col]] <- match_na_type(x[[col]], y[[col]])
+      return(x)
+    }
+    blank <- function(v) is.atomic(v) && is.null(attributes(v)) && length(v) > 0 && all(is.na(v) & !is.nan(v))
+    if (length(x) == length(y) && blank(x) && blank(y)) y else x
+  }
+
+  # "" when both calls behaved the same, or a description of the difference.
+  compare_calls <- function(got, want, opts, cmp_opts) {
+    text <- isTRUE(opts$condition_text)
+    if (!is.null(want$error)) {
+      if (is.null(got$error)) {
+        return(paste0("This call should stop with an error, but yours returned:\n\n", print_value(got$value)))
+      }
+      if (text && !identical(got$error, want$error)) {
+        return(sprintf("Your error message is %s; expected %s.", quoted(got$error), quoted(want$error)))
+      }
+      return("")
+    }
+    if (text || isTRUE(opts$conditions)) {
+      for (kind in c("warnings", "messages")) {
+        g <- got[[kind]]; w <- want[[kind]]
+        one <- sub("s$", "", kind)
+        if (length(w) && !length(g)) return(sprintf("This call should give a %s; yours gives none.", one))
+        if (length(g) && !length(w)) return(sprintf("This call should give no %s; yours says %s.", one, quoted(g)))
+        if (text && !identical(g, w)) return(sprintf("Your %s is %s; expected %s.", one, quoted(g), quoted(w)))
+      }
+    }
+    if (inherits(want$value, "ggplot")) return(compare_plots(got$value, want$value, opts))
+    want_value <- normalize(want$value)
+    compare_values(match_na_type(normalize(got$value), want_value), want_value, cmp_opts)
+  }
+
+  # opts: fn (the function's name), calls (shown to the learner), more (extra
+  # calls, shown when they fail), random + random_call (code that makes random
+  # variables, and the call that uses them), runs, conditions, condition_text,
+  # and forbid, require, ignore_* as in grade_snippet().
+  grade_calls <- function(user_code, solution_code, opts = list()) {
+    result <- list(passed = FALSE, structure = list(), cases = list(), error = NULL)
+    cmp_opts <- list(row_order = if (isTRUE(opts$ignore_row_order)) "ignore" else "strict",
+                     column_order = if (isTRUE(opts$ignore_column_order)) "ignore" else "strict")
+
+    rules <- token_problems(user_code, unlist(opts$forbid), unlist(opts$require))
+    if (!is.null(rules$parse_error)) {
+      result$error <- paste("Your code does not parse:", rules$parse_error)
+      return(result)
+    }
+    result$structure <- as.list(rules$problems)
+
+    user_env <- NULL
+    utils::capture.output(user_env <- tryCatch(
+      suppressWarnings(suppressMessages(source_into(user_code))), error = function(e) e))
+    if (inherits(user_env, "error")) {
+      result$error <- paste("Error while running your code:", conditionMessage(user_env))
+      return(result)
+    }
+    if (!is.function(get0(opts$fn, envir = user_env, inherits = FALSE))) {
+      result$error <- sprintf("Define a function called `%s`: %s <- function(…) …", opts$fn, opts$fn)
+      return(result)
+    }
+    ref_env <- source_into(solution_code)
+
+    check <- function(call, vars = list()) {
+      got <- try_call(call, user_env, vars)
+      want <- try_call(call, ref_env, vars)
+      stopped <- !is.null(got$error) && is.null(want$error)
+      detail <- if (stopped) got$error else compare_calls(got, want, opts, cmp_opts)
+      list(name = call, hidden = FALSE,
+           status = if (stopped) "error" else if (nzchar(detail)) "fail" else "pass",
+           detail = detail, input = "")
+    }
+
+    for (call in unlist(opts$calls)) result$cases[[length(result$cases) + 1]] <- check(call)
+
+    # The extra calls: one line when they all pass, else the first that fails.
+    more <- lapply(unlist(opts$more), check)
+    if (length(more)) {
+      bad <- Filter(function(r) r$status != "pass", more)
+      result$cases[[length(result$cases) + 1]] <- if (length(bad)) {
+        bad[[1]]$name <- sprintf("%s (one of %d extra calls)", bad[[1]]$name, length(more))
+        bad[[1]]
+      } else {
+        list(name = sprintf("%d extra call%s", length(more), if (length(more) > 1) "s" else ""),
+             hidden = FALSE, status = "pass", detail = "", input = "")
+      }
+    }
+
+    if (!is.null(opts$random)) {
+      runs <- opts$runs %||% 20
+      first_bad <- NULL
+      n_bad <- 0L
+      for (i in seq_len(runs)) {
+        made <- new.env(parent = globalenv())
+        set.seed(i)
+        eval(parse(text = opts$random), envir = made)
+        vars <- mget(ls(made), envir = made)
+        r <- check(opts$random_call, vars)
+        if (r$status != "pass") {
+          n_bad <- n_bad + 1L
+          if (is.null(first_bad)) { first_bad <- r; first_bad$input <- describe_args(vars) }
+        }
+      }
+      result$cases[[length(result$cases) + 1]] <- if (is.null(first_bad)) {
+        list(name = sprintf("%s with %d random inputs", opts$random_call, runs),
+             hidden = FALSE, status = "pass", detail = "", input = "")
+      } else {
+        first_bad$name <- sprintf("%s with random inputs (%d of %d failed; first shown)", opts$random_call, n_bad, runs)
+        first_bad
+      }
+    }
+
+    statuses <- vapply(result$cases, `[[`, "", "status")
+    result$passed <- length(result$structure) == 0 && length(statuses) > 0 && all(statuses == "pass")
+    result
+  }
+
+  # "Run" for a function challenge: run the learner's code, then the example
+  # calls, console style. An error in one call doesn't stop the next.
+  run_calls <- function(code, fn, calls) {
+    env <- new.env(parent = globalenv())
+    for (e in parse(text = code, keep.source = FALSE)) {
+      res <- withVisible(eval(e, envir = env))
+      if (res$visible) print(res$value)
+    }
+    if (!is.function(get0(fn, envir = env, inherits = FALSE))) {
+      message(sprintf("(Define a function called `%s` to see it run on the examples.)", fn))
+      return(invisible(NULL))
+    }
+    show_calls(calls, env)
+  }
+
+  # `draw = FALSE` describes a plot in words instead of drawing it.
+  show_calls <- function(calls, env, draw = TRUE) {
+    for (call in calls) {
+      cat("> ", call, "\n", sep = "")
+      set.seed(1)
+      tryCatch({
+        res <- withVisible(eval(parse(text = call, keep.source = FALSE), envir = new.env(parent = env)))
+        if (inherits(res$value, "ggplot") && !draw) {
+          cat("A plot:", paste(geom_label(vapply(res$value$layers, geom_name, "")), collapse = " + "), "\n")
+        } else if (res$visible) print(res$value)
+      }, error = function(e) cat("Error: ", conditionMessage(e), "\n", sep = ""))
+    }
+    invisible(NULL)
+  }
+
+  # The same, as text, for the reference solution (used by the content check).
+  transcript <- function(code, calls) {
+    env <- source_into(code)
+    paste(utils::capture.output(
+      withCallingHandlers(
+        show_calls(calls, env, draw = FALSE),
+        warning = function(w) { cat("Warning: ", conditionMessage(w), "\n", sep = ""); invokeRestart("muffleWarning") },
+        message = function(m) { cat(conditionMessage(m)); invokeRestart("muffleMessage") }
+      )
+    ), collapse = "\n")
   }
 })

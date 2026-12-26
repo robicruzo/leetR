@@ -66,6 +66,16 @@ export interface SnippetOptions {
 	robust?: boolean;
 	labels?: string[]; // plots: label names to compare (title, x, …)
 	theme?: string[]; // plots: theme settings to compare (legend.position, …)
+	// Function challenges: the learner defines `fn`, and the grader makes these
+	// calls to their function and to the reference.
+	fn?: string;
+	calls?: string[];
+	more?: string[]; // extra calls, shown only when they fail
+	random?: string; // R code that makes random variables …
+	random_call?: string; // … and the call that uses them
+	runs?: number;
+	conditions?: boolean; // also compare whether a call warns or gives messages
+	condition_text?: boolean; // also compare the text of errors, warnings and messages
 }
 
 class TimeoutError extends Error {}
@@ -249,7 +259,16 @@ class REngine {
 		return this.#capture({ '.leetr_user': userCode }, '.leetr$run_snippet(.leetr_user)', timeoutMs);
 	}
 
-	async #capture(values: Record<string, string>, call: string, timeoutMs: number): Promise<RunResult> {
+	/** "Run" for a function challenge: the code, then the example calls, like the console. */
+	runCalls(userCode: string, fn: string, calls: string[], timeoutMs = 15_000): Promise<RunResult> {
+		return this.#capture(
+			{ '.leetr_user': userCode, '.leetr_fn': fn, '.leetr_calls': calls },
+			'.leetr$run_calls(.leetr_user, .leetr_fn, .leetr_calls)',
+			timeoutMs
+		);
+	}
+
+	async #capture(values: Record<string, string | string[]>, call: string, timeoutMs: number): Promise<RunResult> {
 		try {
 			return await this.#job('Running…', timeoutMs, async (webR) => {
 				await this.#bind(webR, values);
@@ -333,7 +352,10 @@ class REngine {
 		}
 	}
 
-	/** "Submit" for a track challenge: rules, comparison with the solution, and a re-run on a data sample. */
+	/**
+	 * "Submit" for a track challenge: rules, comparison with the solution, and a
+	 * re-run on a data sample. With `opts.fn`, the same calls to both functions.
+	 */
 	async gradeSnippet(userCode: string, solutionCode: string, opts: SnippetOptions, timeoutMs = 30_000): Promise<GradeResult> {
 		const t0 = performance.now();
 		try {
@@ -348,7 +370,7 @@ class REngine {
 				const shelter = await new webR.Shelter();
 				try {
 					const captured = await shelter.captureR(
-						'.leetr$grade_snippet(.leetr_user, .leetr_solution, .leetr_opts)',
+						`.leetr$${opts.fn ? 'grade_calls' : 'grade_snippet'}(.leetr_user, .leetr_solution, .leetr_opts)`,
 						GRADE_CAPTURE
 					);
 					return await this.#fromCapture(captured, t0);

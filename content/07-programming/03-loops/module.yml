@@ -1,0 +1,77 @@
+id: 03-loops
+title: "Loops: repeat code, and store as you go"
+key_idea: >-
+  for (i in seq_along(x)) runs its body once per position of x. A loop
+  returns nothing by itself, so make a place for the results first
+  (preallocate) and fill it by index. Growing a vector with c() instead
+  copies everything collected so far, every round. You need a loop when a
+  step depends on the one before it, or, with while, when you can't know
+  the number of rounds in advance. Otherwise a vectorised operation or
+  map() is shorter.
+subskills:
+  - {id: lp-for, name: "for runs its body once per element, on a copy"}
+  - {id: lp-prealloc, name: "Make the output first, then fill it by index"}
+  - {id: lp-seq, name: "seq_along(x) is safe when x is empty"}
+  - {id: lp-state, name: "A loop can carry a value from round to round"}
+  - {id: lp-while, name: "while, next and break control the rounds"}
+readings:
+  - {label: "Advanced R 5.3, Loops", url: "https://adv-r.hadley.nz/control-flow.html#loops"}
+  - {label: "r4ds 27.5, for loops", url: "https://r4ds.hadley.nz/base-R.html#for-loops"}
+  - {label: "STAT 7500 primer ch. 11 (statistical programming)", url: ""}
+
+predict:
+  skill: lp-for
+  code: |
+    x <- c(3, 1, 4, 2)
+    for (v in x) {
+      v <- v * 10
+    }
+    x
+  ask: "The loop multiplies v by 10 in every round. What is x afterwards?"
+  options:
+    - {choice: "3, 1, 4, 2", correct: true}
+    - choice: "30, 10, 40, 20"
+      misconception: loop-variable-is-the-element
+      probe: "In each round v receives a value from x. Is v another name for that place in x, or a copy of what is there?"
+    - choice: "20"
+      misconception: loop-returns-last
+      probe: "20 is the last value of v. Did anything assign to x?"
+  verify: 'paste(result, collapse = ", ")'
+
+probes:
+  - id: p-empty
+    skill: lp-seq
+    ask: "x is empty: x <- numeric(0). How many rounds does for (i in 1:length(x)) run?"
+    options:
+      - {choice: "2", correct: true}
+      - choice: "0"
+        misconception: colon-handles-empty
+        probe: "length(x) is 0, so the loop runs over 1:0. Type that in your head: does : only count up?"
+      - choice: "1"
+        misconception: colon-stops-at-one
+        probe: "1:0 starts at 1 and has to end at 0. Which numbers are in it?"
+    right_followup: "Are you sure? What does seq_along(x) give for the same x?"
+    explain: >-
+      1:length(x) is 1:0, and : happily counts down: 1, 0. So the body runs
+      twice on an empty vector, asking for x[1] and x[0]. seq_along(x)
+      gives one index per element, and none when there are no elements, so
+      the loop is skipped.
+    verify: '{ rounds <- 0; for (i in 1:length(numeric(0))) rounds <- rounds + 1; as.character(rounds) }'
+  - id: p-grow
+    skill: lp-prealloc
+    ask: "A loop of 1,000 rounds collects one value per round with out <- c(out, value). How many old values does R copy in total?"
+    options:
+      - {choice: "About 500,000", correct: true}
+      - choice: "1,000, one per round"
+        misconception: append-is-cheap
+        probe: "c(out, value) builds a new vector. In round 900, how many values already in out have to go into it?"
+      - choice: "None: the value is added at the end"
+        misconception: append-in-place
+        probe: "c() returns a new vector. Where do its first elements come from?"
+    right_followup: "Are you sure? And how many are copied for 2,000 rounds?"
+    explain: >-
+      Round i copies the i - 1 values collected so far, so the total is
+      0 + 1 + … + 999 = 499,500. Twice as many rounds means about four
+      times as much copying. With out <- numeric(1000) made first,
+      out[i] <- value writes into a place that already exists.
+    verify: 'sum(0:999) == 499500'

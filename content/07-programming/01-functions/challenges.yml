@@ -1,0 +1,174 @@
+- id: fn-g-to-kg
+  tier: warm-up
+  type: write
+  skill: fn-define
+  prompt: "Write g_to_kg(g), which converts grams to kilograms. It should work on a whole vector."
+  hint: "Division is vectorised, so the body is a single expression."
+  fn: g_to_kg
+  calls:
+    - g_to_kg(3750)
+    - g_to_kg(c(2700, 6300, NA))
+  more:
+    - g_to_kg(penguins$body_mass_g)
+    - g_to_kg(numeric(0))
+  starter: |
+    g_to_kg <- function(g) {
+
+    }
+  solution: |
+    g_to_kg <- function(g) {
+      g / 1000
+    }
+
+- id: fn-counter
+  tier: warm-up
+  type: predict
+  skill: fn-local
+  prompt: "add() is called twice. What does the second call return?"
+  code: |
+    total <- 0
+    add <- function(n) {
+      total <- total + n
+      total
+    }
+    add(5)
+    add(3)
+  options: ["3", "8", "0"]
+  verify: 'result'
+  explain: "Each call reads the outer total (0), then makes its own private total. The first call's 5 disappears with its workspace, so the second call starts from 0 again and returns 3."
+
+- id: fn-rescale
+  tier: core
+  type: write
+  skill: fn-define
+  prompt: >-
+    Write rescale01(x), which stretches a numeric vector to run from 0 to 1:
+    subtract the minimum, then divide by the range (maximum minus minimum).
+    Ignore NAs when finding the minimum and maximum, but keep them in the
+    result.
+  hint: "min() and max() take na.rm = TRUE. Subtracting from an NA leaves an NA, so you don't have to put them back."
+  fn: rescale01
+  calls:
+    - rescale01(c(10, 20, 40))
+    - rescale01(c(NA, 1, 3))
+  more:
+    - rescale01(penguins$bill_length_mm)
+    - rescale01(c(-5, 5))
+  random: |
+    x <- c(round(rnorm(sample(3:10, 1), 50, 20), 1), NA)
+  random_call: rescale01(x)
+  solution: |
+    rescale01 <- function(x) {
+      low <- min(x, na.rm = TRUE)
+      high <- max(x, na.rm = TRUE)
+      (x - low) / (high - low)
+    }
+
+- id: fn-fix-return
+  tier: core
+  type: fix
+  skill: fn-return
+  prompt: "bill_area() should return length times depth, but it returns something else. Fix it."
+  hint: "What is the last expression in the body?"
+  fn: bill_area
+  calls:
+    - bill_area(40, 18)
+    - bill_area(c(39.1, 46.1), c(18.7, 13.2))
+  starter: |
+    bill_area <- function(length, depth) {
+      area <- length * depth
+      print("area computed")
+    }
+  solution: |
+    bill_area <- function(length, depth) {
+      length * depth
+    }
+
+- id: fn-share
+  tier: core
+  type: write
+  skill: fn-args
+  prompt: >-
+    Write share(x, digits = 1), which returns each value of x as a
+    percentage of the total of x, rounded to digits decimals. When the
+    caller doesn't mention digits, use 1.
+  hint: "Give digits its default in the function's header: function(x, digits = 1)."
+  fn: share
+  calls:
+    - share(c(1, 1, 2))
+    - share(c(1, 2))
+    - share(c(1, 2), digits = 0)
+  more:
+    - share(digits = 3, x = c(1, 2, 4))
+    - share(c(5, 5, 5), 2)
+  solution: |
+    share <- function(x, digits = 1) {
+      round(100 * x / sum(x), digits)
+    }
+
+- id: fn-cv
+  tier: stretch
+  type: constrained
+  skill: fn-dots
+  prompt: >-
+    The coefficient of variation is the standard deviation divided by the
+    mean. Write cv(x, ...), which passes any extra arguments, such as
+    na.rm = TRUE, on to both sd() and mean().
+  hint: "Put ... in the header and again in both calls: sd(x, ...)."
+  fn: cv
+  calls:
+    - cv(c(2, 4, 6))
+    - cv(c(2, NA, 6))
+    - cv(c(2, NA, 6), na.rm = TRUE)
+  more:
+    - cv(penguins$body_mass_g, na.rm = TRUE)
+  require: ["..."]
+  solution: |
+    cv <- function(x, ...) {
+      sd(x, ...) / mean(x, ...)
+    }
+
+- id: fn-lazy-default
+  tier: stretch
+  type: predict
+  skill: fn-args
+  prompt: "The default for n is length(x), and x has 3 elements, one of them NA. What does this return?"
+  code: |
+    f <- function(x, n = length(x)) {
+      x <- x[!is.na(x)]
+      sum(x) / n
+    }
+    f(c(2, NA, 4))
+  options: ["3", "2", "NA"]
+  verify: 'result'
+  explain: "R computes a default when it is first used, not when the call starts. By then x has lost its NA, so n is 2, and 6 / 2 = 3. This is called lazy evaluation."
+
+- id: fn-mode
+  tier: brain-melter
+  type: write
+  skill: fn-define
+  prompt: >-
+    R has no function for the statistical mode. Write mode_of(x), which
+    returns the most common value of x, ignoring NAs. If several values tie,
+    return all of them, in the order they first appear in x. The result has
+    the same type as x.
+  hint: "unique(x) keeps the order of first appearance. match(x, unique(x)) turns x into positions, and tabulate() counts positions."
+  fn: mode_of
+  calls:
+    - mode_of(c(3, 1, 3, 2))
+    - mode_of(c("b", "a", "a", "b", "c"))
+    - mode_of(c(NA, NA, 1))
+  more:
+    - mode_of(1:3)
+    - mode_of(c(TRUE, FALSE, TRUE))
+  random: |
+    x <- sample(c(letters[1:4], NA), sample(3:12, 1), replace = TRUE)
+    x <- c(x, "a")
+  random_call: mode_of(x)
+  solution: |
+    mode_of <- function(x) {
+      x <- x[!is.na(x)]
+      values <- unique(x)
+      n <- tabulate(match(x, values))
+      values[n == max(n)]
+    }

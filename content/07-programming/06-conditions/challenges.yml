@@ -1,0 +1,167 @@
+- id: er-safe-sqrt
+  tier: warm-up
+  type: write
+  skill: er-check
+  prompt: "sqrt(-1) gives NaN with a warning. Write strict_sqrt(x), which returns the square roots of x, but stops with an error if any value is negative."
+  hint: "stopifnot(x >= 0) on the first line."
+  fn: strict_sqrt
+  errors: true
+  calls:
+    - strict_sqrt(9)
+    - strict_sqrt(c(1, 4))
+    - strict_sqrt(-1)
+  more:
+    - strict_sqrt(c(4, -4))
+    - strict_sqrt(0)
+  solution: |
+    strict_sqrt <- function(x) {
+      stopifnot(x >= 0)
+      sqrt(x)
+    }
+
+- id: er-catch-predict
+  tier: warm-up
+  type: predict
+  skill: er-catch
+  prompt: "log(\"a\") is an error. What is out?"
+  code: |
+    out <- tryCatch(log("a"), error = function(e) -1)
+    out
+  options: ["-1", "NA", "NULL"]
+  verify: 'result'
+  explain: "The error never reaches you: tryCatch() calls the handler, and the handler's value, -1, becomes the value of the whole call."
+
+- id: er-percent
+  tier: core
+  type: write
+  skill: er-signal
+  prompt: >-
+    Write percent(x, total), which returns x as a percentage of total. If
+    total is 0, stop with exactly this message: total must not be 0
+  hint: "if (total == 0) stop(\"…\"), before you divide."
+  fn: percent
+  errors: true
+  calls:
+    - percent(1, 4)
+    - percent(1, 0)
+  more:
+    - percent(0, 5)
+    - percent(c(1, 2), 4)
+  compare: {condition_text: true}
+  solution: |
+    percent <- function(x, total) {
+      if (total == 0) {
+        stop("total must not be 0")
+      }
+      100 * x / total
+    }
+
+- id: er-fix-map
+  tier: core
+  type: fix
+  skill: er-possibly
+  prompt: "roots(xs) takes a list and should return the square root of every element, with NA for those that aren't numbers. One bad element makes it lose everything. Fix it."
+  hint: "possibly(sqrt, otherwise = NA) is a version of sqrt() that returns NA instead of failing."
+  fn: roots
+  calls:
+    - roots(list(4, "a", 9))
+    - roots(list(1, 2))
+  more:
+    - roots(list("b"))
+    - roots(list())
+  starter: |
+    roots <- function(xs) {
+      map_dbl(xs, sqrt)
+    }
+  solution: |
+    roots <- function(xs) {
+      map_dbl(xs, possibly(sqrt, otherwise = NA))
+    }
+
+- id: er-try-log
+  tier: core
+  type: write
+  skill: er-catch
+  prompt: "Write try_log(x), which returns log(x), or NA if log(x) stops with an error. Let R decide what fails: don't test the type yourself."
+  hint: "tryCatch(the code to try, error = function(e) the value to use instead)."
+  fn: try_log
+  calls:
+    - try_log(1)
+    - try_log("a")
+  more:
+    - try_log(c(1, 10))
+    - try_log(TRUE)
+    - try_log(list(1))
+  forbid: ["is.numeric", "is.character", "class", "typeof"]
+  solution: |
+    try_log <- function(x) {
+      tryCatch(log(x), error = function(e) NA)
+    }
+
+- id: er-mean-warn
+  tier: stretch
+  type: write
+  skill: er-signal
+  prompt: >-
+    Write loud_mean(x), which returns the mean of x ignoring NAs. If there
+    were any NAs, it also gives a warning with their number, for example:
+    2 missing values ignored. For one NA too, write "1 missing values
+    ignored".
+  hint: "Count them with sum(is.na(x)). warning() pastes its arguments together: warning(n, \" missing values ignored\")."
+  fn: loud_mean
+  calls:
+    - loud_mean(c(1, NA, 3, NA))
+    - loud_mean(c(1, 2))
+  more:
+    - loud_mean(c(5, NA))
+    - loud_mean(penguins$body_mass_g)
+  compare: {condition_text: true}
+  solution: |
+    loud_mean <- function(x) {
+      n <- sum(is.na(x))
+      if (n > 0) {
+        warning(n, " missing values ignored")
+      }
+      mean(x, na.rm = TRUE)
+    }
+
+- id: er-empty-check
+  tier: stretch
+  type: predict
+  skill: er-check
+  prompt: "The function insists on positive values, and gets none at all. What does it return?"
+  code: |
+    check <- function(x) {
+      stopifnot(x > 0)
+      "passed"
+    }
+    check(numeric(0))
+  options: ["passed", "An error: x > 0 is not TRUE", "NA"]
+  verify: 'result'
+  explain: "numeric(0) > 0 is logical(0), and all() of nothing is TRUE: there is no value that breaks the rule. A check on values says nothing about how many there are, so test the length separately."
+
+- id: er-run-all
+  tier: brain-melter
+  type: write
+  skill: er-possibly
+  prompt: >-
+    Write run_all(fs, x), where fs is a named list of functions that each
+    return one number. Call every function on x, and return a tibble with one
+    row per function: name, value (NA if it failed) and error (the error
+    message, or NA if it worked).
+  hint: "safely(f, otherwise = NA)(x) returns a list with result and error, one of which is NULL or NA. Take them apart with map_dbl() and map_chr(); conditionMessage() gets the text."
+  fn: run_all
+  calls:
+    - 'run_all(list(log = log, half = \(v) v / 2), 10)'
+    - 'run_all(list(log = log, length = length), "a")'
+  more:
+    - 'run_all(list(oops = \(v) stop("never works")), 1)'
+  solution: |
+    run_all <- function(fs, x) {
+      results <- map(fs, \(f) safely(f, otherwise = NA)(x))
+      tibble(
+        name = names(fs),
+        value = map_dbl(results, \(r) r$result),
+        error = map_chr(results, \(r) if (is.null(r$error)) NA else conditionMessage(r$error))
+      )
+    }

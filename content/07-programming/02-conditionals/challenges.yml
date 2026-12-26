@@ -1,0 +1,193 @@
+- id: cd-sign
+  tier: warm-up
+  type: write
+  skill: cd-order
+  prompt: "Write sign_word(x), which returns \"negative\", \"zero\" or \"positive\" for a single number x."
+  hint: "Two conditions and an else are enough."
+  fn: sign_word
+  calls:
+    - sign_word(-3)
+    - sign_word(0)
+    - sign_word(8)
+  more:
+    - sign_word(0.001)
+    - sign_word(-1e6)
+  solution: |
+    sign_word <- function(x) {
+      if (x < 0) {
+        "negative"
+      } else if (x == 0) {
+        "zero"
+      } else {
+        "positive"
+      }
+    }
+
+- id: cd-switch-fall
+  tier: warm-up
+  type: predict
+  skill: cd-switch
+  prompt: "png has nothing after its equals sign. What does this return?"
+  code: |
+    switch("png",
+      png = ,
+      jpeg = "image",
+      csv = "table",
+      "other"
+    )
+  options: ["image", "other", "NULL"]
+  verify: 'result'
+  explain: "An empty branch falls through to the next one that has a value, so \"png\" and \"jpeg\" share \"image\". The unnamed last value, \"other\", is only for names that match nothing."
+
+- id: cd-fix-na
+  tier: core
+  type: fix
+  skill: cd-scalar
+  prompt: "describe() should return \"missing\" for NA and \"known\" for anything else, but it always fails. Fix it."
+  hint: "What is 4 == NA? And can if () work with that answer?"
+  fn: describe
+  calls:
+    - describe(NA)
+    - describe(4)
+  more:
+    - describe("a")
+    - describe(NA_character_)
+  starter: |
+    describe <- function(x) {
+      if (x == NA) "missing" else "known"
+    }
+  solution: |
+    describe <- function(x) {
+      if (is.na(x)) "missing" else "known"
+    }
+
+- id: cd-is-positive
+  tier: core
+  type: write
+  skill: cd-short
+  prompt: >-
+    Write is_positive(x), which returns TRUE only if x is one single number,
+    not missing, and above 0. For anything else (text, NA, a longer vector,
+    NULL) it returns FALSE, without an error or a warning.
+  hint: "Chain the checks with &&, so that each one makes the next one safe: is it numeric? is its length 1? is it not NA? is it above 0?"
+  fn: is_positive
+  calls:
+    - is_positive(3)
+    - is_positive(-1)
+    - is_positive("a")
+    - is_positive(NA)
+    - is_positive(c(1, 2))
+  more:
+    - is_positive(NULL)
+    - is_positive(numeric(0))
+    - is_positive(NA_real_)
+    - is_positive("5")
+  compare: {conditions: true}
+  solution: |
+    is_positive <- function(x) {
+      is.numeric(x) && length(x) == 1 && !is.na(x) && x > 0
+    }
+
+- id: cd-convert
+  tier: core
+  type: constrained
+  skill: cd-switch
+  prompt: >-
+    Write convert(g, unit), which converts grams to the unit "g", "kg"
+    (1,000 g) or "lb" (453.59237 g). For any other unit it returns NA. Use
+    switch().
+  hint: "switch(unit, g = …, kg = …, lb = …, NA). The last value, without a name, is the default."
+  fn: convert
+  calls:
+    - convert(4000, "kg")
+    - convert(1000, "lb")
+    - convert(5, "stone")
+  more:
+    - convert(4000, "g")
+    - convert(c(500, 1500), "kg")
+  require: ["switch"]
+  solution: |
+    convert <- function(g, unit) {
+      switch(unit,
+        g = g,
+        kg = g / 1000,
+        lb = g / 453.59237,
+        NA
+      )
+    }
+
+- id: cd-two-ifs
+  tier: stretch
+  type: predict
+  skill: cd-value
+  prompt: "20 is above 10 and above 5. What does f(20) return?"
+  code: |
+    f <- function(x) {
+      if (x > 10) "big"
+      if (x > 5) "medium" else "small"
+    }
+    f(20)
+  options: ["medium", "big", "small"]
+  verify: 'result'
+  explain: "These are two separate if statements. The first one produces \"big\", but nothing stores or returns it, so it is thrown away. The function returns its last expression, the second if: \"medium\". Join them with else, or write return(\"big\")."
+
+- id: cd-mostly-known
+  tier: stretch
+  type: write
+  skill: cd-scalar
+  prompt: >-
+    Write careful_mean(x), which returns the mean of x ignoring NAs, but
+    returns NA if more than half of the values are missing.
+  hint: "is.na(x) is a whole vector, and if () needs one value. mean(is.na(x)) is the share that is missing."
+  fn: careful_mean
+  calls:
+    - careful_mean(c(1, NA, 3))
+    - careful_mean(c(1, NA, NA))
+    - careful_mean(c(4, NA))
+  more:
+    - careful_mean(penguins$body_mass_g)
+    - careful_mean(c(NA, NA, NA_real_))
+  random: |
+    x <- sample(c(1:5, NA, NA, NA, NA, NA), sample(1:9, 1), replace = TRUE)
+  random_call: careful_mean(x)
+  solution: |
+    careful_mean <- function(x) {
+      if (mean(is.na(x)) > 0.5) {
+        NA_real_
+      } else {
+        mean(x, na.rm = TRUE)
+      }
+    }
+
+- id: cd-describe-col
+  tier: brain-melter
+  type: write
+  skill: cd-order
+  prompt: >-
+    Write one_number(x), which sums up a column in one number that suits its
+    type, always ignoring NAs. Logical: how many are TRUE. Numeric: the
+    mean. Text or factor: how many distinct values. Anything else (dates,
+    lists, …): NULL.
+  hint: "is.logical(), is.numeric(), is.character() and is.factor() each give one TRUE or FALSE. n_distinct() has an na.rm argument."
+  fn: one_number
+  calls:
+    - one_number(c(TRUE, FALSE, NA, TRUE))
+    - one_number(penguins$body_mass_g)
+    - one_number(penguins$sex)
+    - one_number(starwars$films)
+  more:
+    - one_number(starwars$species)
+    - one_number(as.Date("2026-01-01"))
+    - one_number(1:4)
+  solution: |
+    one_number <- function(x) {
+      if (is.logical(x)) {
+        sum(x, na.rm = TRUE)
+      } else if (is.numeric(x)) {
+        mean(x, na.rm = TRUE)
+      } else if (is.character(x) || is.factor(x)) {
+        n_distinct(x, na.rm = TRUE)
+      } else {
+        NULL
+      }
+    }

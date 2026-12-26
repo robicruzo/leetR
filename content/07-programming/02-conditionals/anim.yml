@@ -1,0 +1,25 @@
+data: 'tibble(score = c(95, 70, 30))'
+steps:
+  - code: ""
+    show: "grade(95); grade(70); grade(30)"
+    caption: "Three separate calls of grade(), one per row. if () handles one score at a time."
+    skill: cd-scalar
+  - code: 'mutate(`score >= 50` = score >= 50)'
+    show: "if (score >= 50)"
+    caption: "Every call tests the top condition first. 95 and 70 pass it."
+  - code: 'mutate(returns = if_else(score >= 50, "pass", "…"))'
+    show: "  \"pass\""
+    caption: "Those two calls run the first branch and are finished: both return \"pass\"."
+    skill: cd-value
+  - code: 'mutate(`score >= 90` = if_else(score >= 50, "not tested", as.character(score >= 90)), .before = returns)'
+    show: "} else if (score >= 90)"
+    caption: "Only the 30 gets as far as the second condition. For 95 it is never tested, so \"distinction\" can't happen to anyone."
+    skill: cd-order
+  - code: 'mutate(returns = if_else(returns == "…", "fail", returns))'
+    show: "} else \"fail\""
+    caption: "No condition was true for 30, so the else branch gives \"fail\"."
+  - from_data: true
+    code: 'mutate(`score >= 90` = score >= 90, `score >= 50` = if_else(score >= 90, "not tested", as.character(score >= 50)), returns = case_when(score >= 90 ~ "distinction", score >= 50 ~ "pass", .default = "fail"))'
+    show: "if (score >= 90) … else if (score >= 50) … else …"
+    caption: "The repair: ask the strictest question first. Now 95 stops at \"distinction\", and 70 moves on to the second test."
+    skill: cd-order

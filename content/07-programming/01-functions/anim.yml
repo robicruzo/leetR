@@ -1,0 +1,26 @@
+data: 'tibble(where = "outside", name = "x", value = 10)'
+steps:
+  - code: ""
+    show: "x <- 10"
+    tint: where
+    caption: "One variable so far: x, outside any function, holds 10."
+  - code: 'bind_rows(tibble(where = "inside", name = "x", value = 10))'
+    show: "double_it(x)   # the call starts"
+    tint: where
+    caption: "The call opens a private workspace. The argument x is a new variable in there. It starts with the value that was passed in, 10."
+    skill: fn-define
+  - code: 'mutate(value = if_else(where == "inside", value * 2, value))'
+    show: "x <- x * 2     # inside the function"
+    tint: where
+    caption: "The assignment changes the x inside to 20. The x outside is a different variable, so it doesn't move."
+    skill: fn-local
+  - code: 'mutate(name = if_else(where == "inside", "(returned)", name))'
+    show: "x              # the last expression"
+    tint: where
+    caption: "The last expression is x, so its value, 20, is what the call returns."
+    skill: fn-return
+  - code: 'filter(where == "outside")'
+    show: "x              # back outside"
+    tint: where
+    caption: "The call is over and its workspace is gone. Nobody stored the 20, and x outside is still 10. To keep a result, assign it: y <- double_it(x)."
+    skill: fn-local

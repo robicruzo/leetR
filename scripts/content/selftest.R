@@ -8,6 +8,8 @@
 #   - the expected answer typed in as a literal fails (the re-run on a sample
 #     of the data catches it), unless the challenge says `robust: false`;
 #   - each forbidden token, slipped into the solution, is caught as a rule.
+# For a function challenge the typed-in answer is a function that always
+# returns what the first example call returns.
 invisible(Sys.setlocale("LC_CTYPE", "C.UTF-8"))
 args <- .selftest_args
 json_file <- args[1]; grader_file <- args[2]
@@ -31,11 +33,14 @@ opts_of <- function(ch) list(
   ignore_column_order = isTRUE(ch$compare$ignore_column_order),
   forbid = unlist(ch$forbid), require = unlist(ch$require),
   robust = !isFALSE(ch$robust),
-  labels = unlist(ch$compare$labels), theme = unlist(ch$compare$theme)
+  labels = unlist(ch$compare$labels), theme = unlist(ch$compare$theme),
+  fn = ch$fn, calls = unlist(ch$calls), more = unlist(ch$more),
+  random = ch$random, random_call = ch$random_call, runs = ch$runs,
+  conditions = isTRUE(ch$compare$conditions), condition_text = isTRUE(ch$compare$condition_text)
 )
 `%||%` <- function(x, y) if (is.null(x)) y else x
 grade <- function(code, ch) tryCatch(
-  .leetr$grade_snippet(code, ch$solution, opts_of(ch)),
+  (if (is.null(ch$fn)) .leetr$grade_snippet else .leetr$grade_calls)(code, ch$solution, opts_of(ch)),
   error = function(e) { problem(ch$where, ": grader error: ", conditionMessage(e)); NULL }
 )
 inject <- function(tok) {
@@ -56,7 +61,13 @@ for (ch in gradable) {
     if (!is.null(r) && isTRUE(r$passed)) problem(ch$where, ": the broken starter passes grading")
   }
 
-  if (!isFALSE(ch$robust)) {
+  if (!is.null(ch$fn)) {
+    first <- .leetr$try_call(ch$calls[[1]], .leetr$source_into(ch$solution))
+    body <- if (!is.null(first$error)) "stop('no')" else if (inherits(first$value, "ggplot")) "NULL" else
+      paste(deparse(first$value, control = c("keepNA", "keepInteger", "niceNames", "showAttributes")), collapse = "\n")
+    r <- grade(sprintf("%s <- function(...) %s", ch$fn, body), ch); checks <- checks + 1L
+    if (!is.null(r) && isTRUE(r$passed)) problem(ch$where, ": a function that always returns the first answer passes. Add calls with other results.")
+  } else if (!isFALSE(ch$robust)) {
     value <- tryCatch(suppressMessages(.leetr$eval_snippet(ch$solution)), error = function(e) NULL)
     # Nobody types in thousands of rows by hand, and deparsing them is slow.
     if (is.data.frame(value) && nrow(value) > 2000) value <- NULL

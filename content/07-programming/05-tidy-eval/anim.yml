@@ -1,0 +1,31 @@
+data: 'tibble(var = c(1, 3, 8), mass = c(10, 30, 50))'
+steps:
+  - code: ""
+    show: "mean_of(df, mass)"
+    caption: "The call passes the bare name mass to the argument var. The table happens to have a column with that same name, var."
+  - code: 'summarise(m = mean(var))'
+    merge: {by: [], pour: {m: var}}
+    show: "summarise(m = mean(var))"
+    caption: "summarise() looks for the name var among the columns first, and finds one. So m is the mean of 1, 3 and 8. Your argument is ignored, and nothing warns you."
+    skill: te-mask
+  - from_data: true
+    code: 'select(mass)'
+    show: "# the usual case: no column called var"
+    caption: "Most tables have no such column. Then R falls back on your argument and tries to evaluate mass outside the table. That gives the error \"object 'mass' not found\"."
+    skill: te-mask
+  - code: 'summarise(m = mean(mass))'
+    merge: {by: [], pour: {m: mass}}
+    show: "summarise(m = mean({{ var }}))"
+    caption: "{{ var }} means: put here what the caller typed. summarise() then sees mean(mass) and finds the column. This works for both tables."
+    skill: te-embrace
+  - from_data: true
+    code: 'summarise(mean_mass = mean(mass))'
+    merge: {by: [], pour: {mean_mass: mass}}
+    show: "summarise(\"mean_{{ var }}\" := mean({{ var }}))"
+    caption: "{{ }} also works inside the text of a new column's name. It needs := instead of =: with a plain =, the braces would stay in the name as ordinary text."
+    skill: te-names
+  - from_data: true
+    code: 'mutate(double = .data[["mass"]] * 2)'
+    show: "mutate(double = .data[[var]] * 2)   # var is \"mass\""
+    caption: "If the caller passes the name as text, \"mass\", take the column out of .data, the table itself, with [[ ]]."
+    skill: te-string

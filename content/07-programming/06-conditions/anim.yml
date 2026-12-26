@@ -1,0 +1,25 @@
+data: 'tibble(input = c("10", "-5", "two", "0"))'
+steps:
+  - code: ""
+    show: "inputs <- c(\"10\", \"-5\", \"two\", \"0\")"
+    caption: "Four pieces of text. We want the square root of each as a number."
+  - code: 'mutate(number = suppressWarnings(as.numeric(input)))'
+    show: "number <- as.numeric(inputs)"
+    caption: "\"two\" becomes NA, and R gives a warning: \"NAs introduced by coercion\". A warning doesn't stop anything: the other three values are fine, and the code goes on."
+    skill: er-kinds
+  - code: 'mutate(`number >= 0` = number >= 0)'
+    show: "number >= 0"
+    caption: "A negative number has no real square root. The check says TRUE, FALSE, NA, TRUE: for \"two\" we don't even know the number."
+    skill: er-check
+  - code: 'mutate(`root()` = map_chr(number, \(n) tryCatch({ stopifnot(n >= 0); format(sqrt(n), digits = 4) }, error = function(e) "error")))'
+    show: "root <- function(n) { stopifnot(n >= 0); sqrt(n) }"
+    caption: "root() checks first. Called one at a time, 10 and 0 give an answer; -5 and NA stop with an error, because the check isn't TRUE."
+    skill: er-check
+  - code: 'mutate(`tryCatch()` = map_chr(number, \(n) tryCatch({ stopifnot(n >= 0); "worked" }, error = function(e) conditionMessage(e)))) |> select(-`number >= 0`)'
+    show: "tryCatch(root(n), error = function(e) conditionMessage(e))"
+    caption: "tryCatch() runs the call. If it fails, the handler gets the error, e, and its value is returned instead: here, the text of the error."
+    skill: er-catch
+  - code: 'mutate(`possibly()` = map_dbl(number, possibly(\(n) { stopifnot(n >= 0); sqrt(n) }, otherwise = NA))) |> select(-`tryCatch()`)'
+    show: "map_dbl(number, possibly(root, otherwise = NA))"
+    caption: "Inside map_dbl(), one error would lose all four results. possibly(root, otherwise = NA) is a new function that never fails: it returns NA where root() would stop."
+    skill: er-possibly

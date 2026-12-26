@@ -1,0 +1,161 @@
+id: programming
+number: 7
+title: "Programming: your own functions"
+summary: >-
+  Go from using other people's functions to writing your own. Name a
+  computation, choose which code runs, repeat it with loops or map(), pass
+  columns through to dplyr with {{ }}, and make your functions stop with a
+  clear message when something is wrong.
+needs: [wrangling]
+modules: [01-functions, 02-conditionals, 03-loops, 04-map, 05-tidy-eval, 06-conditions]
+
+# One question per module. A right answer sets that subskill to level 1; the
+# first module with a wrong answer is suggested as the starting point.
+diagnostic:
+  - id: d-return
+    skill: fn-return
+    module: 01-functions
+    ask: "f <- function(x) { x + 1; x * 2 }. What does f(3) return?"
+    options:
+      - {choice: "6", correct: true}
+      - {choice: "4", misconception: first-value-returned}
+      - {choice: "4 and 6", misconception: all-values-returned}
+    verify: '(function(x) { x + 1; x * 2 })(3)'
+  - id: d-if-vector
+    skill: cd-scalar
+    module: 02-conditionals
+    ask: "What does if (c(TRUE, FALSE)) \"yes\" else \"no\" do?"
+    options:
+      - {choice: "Stops with an error", correct: true}
+      - {choice: "Returns \"yes\"", misconception: if-checks-first}
+      - {choice: "Returns \"yes\" and \"no\"", misconception: if-is-vectorised}
+    verify: 'inherits(try(if (c(TRUE, FALSE)) "yes" else "no", silent = TRUE), "try-error")'
+  - id: d-prealloc
+    skill: lp-prealloc
+    module: 03-loops
+    ask: "A loop will compute 1,000 numbers. What is the best line to put before it?"
+    options:
+      - {choice: "out <- numeric(1000)", correct: true}
+      - {choice: "out <- c()", misconception: append-is-cheap}
+      - {choice: "Nothing: a for loop returns its values", misconception: loop-returns-values}
+    verify: 'is.null(for (i in 1:3) i)'
+  - id: d-map-list
+    skill: mp-map
+    module: 04-map
+    ask: "What kind of object does map(1:3, sqrt) return?"
+    options:
+      - {choice: "A list", correct: true}
+      - {choice: "A numeric vector", misconception: map-simplifies}
+      - {choice: "A tibble", misconception: map-returns-table}
+    verify: 'is.list(map(1:3, sqrt)) && !is.data.frame(map(1:3, sqrt))'
+  - id: d-embrace
+    skill: te-embrace
+    module: 05-tidy-eval
+    ask: "f <- function(df, col) df |> count(___). Which blank makes f(penguins, species) count the species?"
+    options:
+      - {choice: "{{ col }}", correct: true}
+      - {choice: "col", misconception: argument-is-replaced}
+      - {choice: "\"col\"", misconception: text-is-a-column}
+    verify: '{ f <- function(df, col) df |> count({{ col }}); g <- function(df, col) df |> count(col); nrow(f(penguins, species)) == 3 && inherits(try(g(penguins, species), silent = TRUE), "try-error") }'
+  - id: d-warning
+    skill: er-kinds
+    module: 06-conditions
+    ask: "A function gives a warning halfway through. Does it still return its value?"
+    options:
+      - {choice: "Yes, a warning doesn't stop it", correct: true}
+      - {choice: "No, it stops there", misconception: warning-is-error}
+      - {choice: "Yes, but the value is always NA", misconception: warning-means-na}
+    verify: 'suppressWarnings((function() { warning("careful"); 5 })()) == 5'
+
+# The final assessment is meant for when every subskill reaches level 4.
+final:
+  questions:
+    - id: fin-scope
+      skill: fn-local
+      ask: "n <- 1; bump <- function() { n <- n + 1; n }. You call bump() twice. What does the second call return?"
+      options:
+        - {choice: "2", correct: true}
+        - {choice: "3", misconception: assignment-leaks-out}
+        - {choice: "1", misconception: assignment-ignored}
+      explain: "Each call reads the n outside, which is still 1, and makes a private n of 2. The next call starts from the same outer n again."
+      verify: 'local({ n <- 1; bump <- function() { n <- n + 1; n }; bump(); bump() })'
+    - id: fin-switch
+      skill: cd-switch
+      ask: "What does switch(\"z\", a = 1, b = 2) return?"
+      options:
+        - {choice: "NULL", correct: true}
+        - {choice: "NA", misconception: missing-branch-is-na}
+        - {choice: "An error", misconception: switch-must-match}
+      explain: "No branch matches and there is no unnamed default, so nothing runs: the value is NULL, and there is no warning. Give switch() a last value without a name, or a stop()."
+      verify: 'is.null(switch("z", a = 1, b = 2))'
+    - id: fin-loop-value
+      skill: lp-for
+      ask: "What is the value of r after r <- for (i in 1:3) i^2 ?"
+      options:
+        - {choice: "NULL", correct: true}
+        - {choice: "9", misconception: loop-returns-last}
+        - {choice: "1, 4, 9", misconception: loop-returns-values}
+      explain: "A for loop is run for what it does, not for its value, which is always NULL. Store results by index, or use map_dbl(1:3, \\(i) i^2)."
+      verify: '{ r <- for (i in 1:3) i^2; is.null(r) }'
+    - id: fin-map-length
+      skill: mp-suffix
+      ask: "What does map_dbl(list(1:3, 4:5), \\(x) x * 2) do?"
+      options:
+        - {choice: "Stops: each result must have length 1", correct: true}
+        - {choice: "Returns 2, 4, 6, 8, 10", misconception: map-flattens}
+        - {choice: "Returns 2, 8", misconception: map-takes-first}
+      explain: "x * 2 has three values for the first element. map_dbl() promises one number per element, so it stops. map() would return a list of the two vectors."
+      verify: 'inherits(try(map_dbl(list(1:3, 4:5), \(x) x * 2), silent = TRUE), "try-error")'
+    - id: fin-data-pronoun
+      skill: te-string
+      ask: "col <- \"hwy\". Which line gives the mean of the hwy column of mpg?"
+      options:
+        - {choice: "mpg |> summarise(m = mean(.data[[col]]))", correct: true}
+        - {choice: "mpg |> summarise(m = mean(col))", misconception: text-is-a-column}
+        - {choice: "mpg |> summarise(m = mean({{ col }}))", misconception: embrace-looks-up-text}
+      explain: "col holds text. .data[[col]] uses that text to take a column out of the table; the other two compute the mean of the word \"hwy\", which is NA with a warning."
+      verify: '{ col <- "hwy"; a <- mpg |> summarise(m = mean(.data[[col]])); b <- suppressWarnings(mpg |> summarise(m = mean(col))); d <- suppressWarnings(mpg |> summarise(m = mean({{ col }}))); a$m == mean(mpg$hwy) && is.na(b$m) && is.na(d$m) }'
+    - id: fin-finally
+      skill: er-catch
+      ask: "tryCatch(stop(\"no\"), warning = function(w) 0) has a handler for warnings only. What happens?"
+      options:
+        - {choice: "The error stops the code as usual", correct: true}
+        - {choice: "It returns 0", misconception: handler-catches-everything}
+        - {choice: "It returns NULL", misconception: uncaught-is-null}
+      explain: "A handler catches only its own kind of condition. Nothing here handles errors, so the error goes through."
+      verify: 'inherits(try(tryCatch(stop("no"), warning = function(w) 0), silent = TRUE), "try-error")'
+  integrative:
+    id: fin-outlier-share
+    fn: outlier_share
+    errors: true
+    prompt: >-
+      Write outlier_share(df, group, var, k = 1.5). For each group, it
+      returns the share of values of var that are outliers: below the first
+      quartile minus k times the IQR, or above the third quartile plus k
+      times the IQR. The IQR is the third quartile minus the first. Use
+      quantile() with its default settings within each group, and ignore NAs
+      everywhere. The result has the grouping column and share. If k is
+      negative, stop with an error.
+    hint: >-
+      Split the work: a small inner function is_outlier(x) that returns TRUE
+      or FALSE for each value, then summarise(share = mean(…, na.rm = TRUE))
+      by group with {{ }}. Check k on the first line.
+    calls:
+      - outlier_share(penguins, species, body_mass_g)
+      - outlier_share(mpg, class, hwy)
+      - outlier_share(mpg, class, hwy, k = -1)
+    more:
+      - outlier_share(mpg, drv, cty, k = 1)
+      - outlier_share(starwars, gender, mass)
+    compare: {ignore_row_order: true}
+    solution: |
+      outlier_share <- function(df, group, var, k = 1.5) {
+        stopifnot(k >= 0)
+        is_outlier <- function(x) {
+          q <- quantile(x, c(0.25, 0.75), na.rm = TRUE)
+          iqr <- q[[2]] - q[[1]]
+          x < q[[1]] - k * iqr | x > q[[2]] + k * iqr
+        }
+        df |>
+          summarise(share = mean(is_outlier({{ var }}), na.rm = TRUE), .by = {{ group }})
+      }

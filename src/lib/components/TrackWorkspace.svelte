@@ -76,7 +76,7 @@
 	async function run() {
 		if (working) return;
 		panel = 'console';
-		runResult = await engine.runSnippet(code);
+		runResult = await (ch.fn ? engine.runCalls(code, ch.fn, ch.calls ?? []) : engine.runSnippet(code));
 	}
 
 	async function submit() {
@@ -90,10 +90,12 @@
 	}
 
 	// Plot challenges: R draws the reference plot on request (its code stays hidden).
-	let expectedPlot = $state<ImageBitmap | string | null>(null);
+	// A function challenge gets one plot per example call.
+	let expectedPlots = $state<ImageBitmap[] | null>(null);
 	async function drawExpected() {
-		const res = await engine.runSnippet(ch.solution ?? '');
-		expectedPlot = res.images.at(-1) ?? 'R could not draw the expected plot.';
+		const code = ch.solution ?? '';
+		const res = await (ch.fn ? engine.runCalls(code, ch.fn, ch.calls ?? []) : engine.runSnippet(code));
+		expectedPlots = ch.fn ? res.images : res.images.slice(-1);
 	}
 	function paint(canvas: HTMLCanvasElement, img: ImageBitmap) {
 		canvas.width = img.width;
@@ -221,16 +223,17 @@
 				{#if ch.type === 'fix' && ch.starter_error}
 					<p class="small">The starting code fails with: <code>{ch.starter_error.split('\n')[0]}</code></p>
 				{/if}
-				<details>
-					<summary>Expected result</summary>
+				<details open={!!ch.fn}>
+					<summary>{ch.fn ? 'What it should do' : 'Expected result'}</summary>
 					{#if ch.plot}
-						<p class="small">{ch.expected}</p>
-						{#if expectedPlot && typeof expectedPlot === 'object'}
-							<canvas class="expected-plot" use:paint={expectedPlot}></canvas>
-						{:else if typeof expectedPlot === 'string'}
-							<p class="small">{expectedPlot}</p>
-						{:else}
-							<button onclick={drawExpected} disabled={!engineUp || working}>Draw the expected plot</button>
+						{#if ch.fn}<pre>{ch.expected}</pre>{:else}<p class="small">{ch.expected}</p>{/if}
+						{#each expectedPlots ?? [] as img, i (i)}
+							<canvas class="expected-plot" use:paint={img}></canvas>
+						{/each}
+						{#if !expectedPlots}
+							<button onclick={drawExpected} disabled={!engineUp || working}>{ch.fn ? 'Draw the expected plots' : 'Draw the expected plot'}</button>
+						{:else if !expectedPlots.length}
+							<p class="small">R could not draw the expected plot.</p>
 						{/if}
 						<p class="small">Graded on what ggplot computes (geoms, the drawn values, facets, axis ranges), not on pixels.</p>
 					{:else}
@@ -243,10 +246,18 @@
 					<pre>{ch.expected}</pre>
 					{/if}
 				</details>
+				{#if ch.fn}
+				<p class="small">
+					Define a function called <code>{ch.fn}</code>. Run tries it on these calls; Submit compares it with the
+					reference on them and on {ch.random ? 'other calls with random inputs' : 'other calls'}, so it has to work in
+					general.
+				</p>
+				{:else}
 				<p class="small">
 					Your code's last value is the answer. It runs on <code>{ch.data}</code>; Submit also re-runs it on half of
 					<code>{ch.data}</code>, so the answer has to be computed, not typed in.
 				</p>
+				{/if}
 				{/if}
 			{:else if tab === 'hint'}
 				{#if hintOpen || solutionOpen}
@@ -308,8 +319,12 @@
 				runEmpty="Run your code to see its result here."
 				gradeEmpty={isPredict
 					? 'A predict challenge is checked by your answer on the left, not by Submit.'
-					: 'Submit to compare your result with the reference, on the full data and on a sample of it.'}
-				gradingText="Grading: comparing with the reference, then re-running on a sample of the data…"
+					: ch.fn
+						? 'Submit to compare your function with the reference, call by call.'
+						: 'Submit to compare your result with the reference, on the full data and on a sample of it.'}
+				gradingText={ch.fn
+					? 'Grading: calling your function and the reference with the same inputs…'
+					: 'Grading: comparing with the reference, then re-running on a sample of the data…'}
 			/>
 		</div>
 	</section>
@@ -318,7 +333,7 @@
 <style>
 	.workspace {
 		display: grid;
-		grid-template-columns: minmax(340px, 42%) 1fr;
+		grid-template-columns: minmax(340px, 42%) minmax(0, 1fr);
 		height: 100%;
 	}
 	.left {
@@ -330,6 +345,8 @@
 	}
 	.right {
 		display: grid;
+		/* Not `auto`: a wide plot would stretch the column past the window. */
+		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: auto 1fr minmax(200px, 40%);
 		min-height: 0;
 	}
@@ -501,7 +518,7 @@
 	}
 	@media (max-width: 860px) {
 		.workspace {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 			grid-template-rows: auto 80vh;
 			height: auto;
 		}

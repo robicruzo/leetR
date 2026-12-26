@@ -1,0 +1,209 @@
+- id: lp-total
+  tier: warm-up
+  type: constrained
+  skill: lp-state
+  prompt: "Write total(x), which adds up the numbers in x with a for loop, without sum(). For an empty x it returns 0."
+  hint: "Start with result <- 0 before the loop, and add one value per round."
+  fn: total
+  calls:
+    - total(c(3, 1, 4))
+    - total(5)
+    - total(numeric(0))
+  random: |
+    x <- round(rnorm(sample(1:10, 1), 0, 10), 1)
+  random_call: total(x)
+  forbid: ["sum", "cumsum", "reduce", "Reduce", "accumulate"]
+  require: ["for"]
+  solution: |
+    total <- function(x) {
+      result <- 0
+      for (value in x) {
+        result <- result + value
+      }
+      result
+    }
+
+- id: lp-next-break
+  tier: warm-up
+  type: predict
+  skill: lp-while
+  prompt: "next skips the rest of a round, and break ends the loop. What is out?"
+  code: |
+    out <- c()
+    for (i in 1:6) {
+      if (i == 2) next
+      if (i == 5) break
+      out <- c(out, i)
+    }
+    out
+  options: ["1, 3, 4", "1, 3, 4, 6", "1, 3, 4, 5"]
+  verify: 'paste(result, collapse = ", ")'
+  explain: "Round 2 is skipped. In round 5, break ends the loop before 5 is added, and round 6 never happens."
+
+- id: lp-col-means
+  tier: core
+  type: constrained
+  skill: lp-prealloc
+  prompt: >-
+    Write col_means(df), which returns the mean of every column of df,
+    ignoring NAs, as a numeric vector without names. Use a for loop and make
+    the output vector before it.
+  hint: "A data frame is a list of columns: seq_along(df) gives their positions, and df[[i]] is one column."
+  fn: col_means
+  calls:
+    - col_means(penguins[3:6])
+    - 'col_means(mpg[c("cty", "hwy")])'
+  more:
+    - col_means(tibble(a = 1:3, b = c(NA, 2, 4), c = 0))
+  forbid: ["colMeans", "map_dbl", "map", "sapply", "lapply", "vapply", "across", "summarise"]
+  require: ["for"]
+  solution: |
+    col_means <- function(df) {
+      out <- numeric(length(df))
+      for (i in seq_along(df)) {
+        out[i] <- mean(df[[i]], na.rm = TRUE)
+      }
+      out
+    }
+
+- id: lp-fix-empty
+  tier: core
+  type: fix
+  skill: lp-seq
+  prompt: "doubled() works, until someone passes it an empty vector: then it returns NA instead of an empty vector. Fix it, keeping the loop."
+  hint: "What does 1:length(x) give when length(x) is 0?"
+  fn: doubled
+  calls:
+    - doubled(c(1, 5))
+    - doubled(numeric(0))
+  more:
+    - doubled(7)
+  require: ["for"]
+  starter: |
+    doubled <- function(x) {
+      out <- numeric(length(x))
+      for (i in 1:length(x)) {
+        out[i] <- x[i] * 2
+      }
+      out
+    }
+  solution: |
+    doubled <- function(x) {
+      out <- numeric(length(x))
+      for (i in seq_along(x)) {
+        out[i] <- x[i] * 2
+      }
+      out
+    }
+
+- id: lp-running-max
+  tier: core
+  type: constrained
+  skill: lp-state
+  prompt: >-
+    Write running_max(x): at each position, the largest value seen so far.
+    Use a for loop, not cummax().
+  hint: "Start with out <- x. From the second position on, out[i] is the larger of out[i - 1] and x[i]."
+  fn: running_max
+  calls:
+    - running_max(c(2, 5, 3, 8, 1))
+    - running_max(4)
+  more:
+    - running_max(numeric(0))
+    - running_max(5:1)
+  random: |
+    x <- sample(1:50, sample(2:12, 1), replace = TRUE)
+  random_call: running_max(x)
+  forbid: ["cummax", "accumulate", "Reduce", "reduce"]
+  require: ["for"]
+  solution: |
+    running_max <- function(x) {
+      out <- x
+      for (i in seq_along(x)[-1]) {
+        out[i] <- max(out[i - 1], x[i])
+      }
+      out
+    }
+
+- id: lp-halving
+  tier: stretch
+  type: predict
+  skill: lp-while
+  prompt: "%/% divides and drops the remainder, so 5 %/% 2 is 2. What is steps at the end?"
+  code: |
+    n <- 20
+    steps <- 0
+    while (n > 1) {
+      n <- n %/% 2
+      steps <- steps + 1
+    }
+    steps
+  options: ["4", "5", "10"]
+  verify: 'result'
+  explain: "n goes 20, 10, 5, 2, 1. The condition is tested before every round, and once n is 1 the loop ends: 4 rounds."
+
+- id: lp-collatz
+  tier: stretch
+  type: write
+  skill: lp-while
+  prompt: >-
+    Take a whole number n. If it is even, halve it; if it is odd, multiply
+    it by 3 and add 1. Repeat until you reach 1. Write collatz(n), which
+    returns how many steps that takes.
+  hint: "You don't know the number of rounds in advance, so use while (n != 1). n %% 2 == 0 tells you whether n is even."
+  fn: collatz
+  calls:
+    - collatz(6)
+    - collatz(1)
+  more:
+    - collatz(27)
+    - collatz(8)
+  random: |
+    n <- sample(2:500, 1)
+  random_call: collatz(n)
+  solution: |
+    collatz <- function(n) {
+      steps <- 0
+      while (n != 1) {
+        if (n %% 2 == 0) {
+          n <- n / 2
+        } else {
+          n <- 3 * n + 1
+        }
+        steps <- steps + 1
+      }
+      steps
+    }
+
+- id: lp-longest-run
+  tier: brain-melter
+  type: constrained
+  skill: lp-state
+  prompt: >-
+    A run is a stretch of equal values in a row. Write longest_run(x), which
+    returns the length of the longest run in x (0 for an empty vector).
+    Use a for loop, not rle(). You may assume x has no NAs.
+  hint: "Carry two numbers from round to round: the length of the current run, which restarts at 1 when the value changes, and the best so far."
+  fn: longest_run
+  calls:
+    - 'longest_run(c("a", "a", "b", "b", "b", "a"))'
+    - longest_run(c(1, 2, 3))
+    - longest_run(character(0))
+  more:
+    - longest_run(c(TRUE, TRUE))
+    - longest_run(7)
+  random: |
+    x <- sample(c("H", "T"), sample(5:25, 1), replace = TRUE)
+  random_call: longest_run(x)
+  forbid: ["rle"]
+  require: ["for"]
+  solution: |
+    longest_run <- function(x) {
+      best <- 0
+      run <- 0
+      for (i in seq_along(x)) {
+        run <- if (i > 1 && x[i] == x[i - 1]) run + 1 else 1
+        best <- max(best, run)
+      }
+      best
+    }

@@ -1,0 +1,85 @@
+id: 02-conditionals
+title: "if, else and switch: choose which code runs"
+key_idea: >-
+  if () looks at one TRUE or FALSE and runs one piece of code. A chain of
+  else if is tested from the top, and the first true condition wins; the
+  rest are not even looked at. To decide value by value along a vector, use
+  if_else() or case_when() instead. && and || combine single conditions and
+  stop as soon as the answer is known, so a safe check can protect the one
+  after it.
+subskills:
+  - {id: cd-scalar, name: "if () needs exactly one TRUE or FALSE"}
+  - {id: cd-order, name: "In an else if chain, the first true condition wins"}
+  - {id: cd-short, name: "&& and || stop as soon as the answer is known"}
+  - {id: cd-value, name: "if has a value, and NULL when nothing ran"}
+  - {id: cd-switch, name: "switch() picks a branch by name"}
+readings:
+  - {label: "Advanced R 5.2, Choices", url: "https://adv-r.hadley.nz/control-flow.html#choices"}
+  - {label: "r4ds 12.5, Conditional transformations", url: "https://r4ds.hadley.nz/logicals.html#conditional-transformations"}
+  - {label: "STAT 7500 primer ch. 11 (statistical programming)", url: ""}
+
+predict:
+  skill: cd-order
+  code: |
+    grade <- function(score) {
+      if (score >= 50) {
+        "pass"
+      } else if (score >= 90) {
+        "distinction"
+      } else {
+        "fail"
+      }
+    }
+    grade(95)
+  ask: "95 is at least 50 and also at least 90. What does grade(95) return?"
+  options:
+    - {choice: "pass", correct: true}
+    - choice: "distinction"
+      misconception: best-match-wins
+      probe: "R reads the conditions from the top. Is 95 >= 50? What does R do once it finds a TRUE?"
+    - choice: "pass and distinction"
+      misconception: all-true-branches-run
+      probe: "The second test starts with else. When does the code after an else run?"
+  verify: 'result'
+
+probes:
+  - id: p-short
+    skill: cd-short
+    ask: "x <- NULL. What does if (!is.null(x) && x > 0) \"yes\" else \"no\" do?"
+    options:
+      - {choice: "Returns \"no\"", correct: true}
+      - choice: "Stops with an error, because NULL > 0 has length zero"
+        misconception: both-sides-run
+        probe: "The left side is FALSE. Can FALSE && anything still become TRUE? Does R need the right side?"
+      - choice: "Returns NULL"
+        misconception: null-spreads
+        probe: "if () runs one of two branches here. Which values can come out?"
+    right_followup: "Are you sure? What happens if you swap the two sides of &&?"
+    explain: >-
+      && looks at its left side first. If that is FALSE, the whole condition
+      is FALSE and the right side never runs. Here that matters: NULL > 0
+      gives a result of length zero, and as a condition that is an error.
+      So put the check that makes the others safe first.
+    verify: '{ x <- NULL; (if (!is.null(x) && x > 0) "yes" else "no") == "no" && inherits(try(if (x > 0) 1, silent = TRUE), "try-error") }'
+  - id: p-no-else
+    skill: cd-value
+    ask: "f <- function(x) if (x > 0) \"positive\". What does f(-1) return?"
+    options:
+      - {choice: "NULL", correct: true}
+      - choice: "FALSE"
+        misconception: returns-condition
+        probe: "FALSE is the value of the condition. Is the condition what if () returns?"
+      - choice: "NA"
+        misconception: missing-branch-is-na
+        probe: "NA means \"a value we don't know\". Here no branch ran at all. What does R use for \"nothing\"?"
+      - choice: "An error"
+        misconception: else-is-required
+        probe: "Many scripts have an if without an else. Do they stop when the condition is FALSE?"
+    right_followup: "Are you sure? What is length(f(-1)), and why could that surprise you later?"
+    explain: >-
+      if () returns the value of the branch that ran. When the condition is
+      FALSE and there is no else, nothing ran, so the value is NULL, which
+      has length 0. That often fails much later, for example when you store
+      it in a vector. If the function should always give an answer, write
+      the else.
+    verify: 'is.null((function(x) if (x > 0) "positive")(-1))'

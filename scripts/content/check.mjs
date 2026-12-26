@@ -10,6 +10,9 @@
 //   2. scripts/content/selftest.R grades every challenge with the app's own
 //      grader (src/lib/r/grader.R), so grading gaps fail the build too.
 //
+// Tracks don't depend on each other, so up to four are checked at the same time,
+// each in its own R session. A track's log is printed when it is finished.
+//
 // R's packages come from static/webr-lib/, the very image the app ships, so the
 // content is checked against exactly the package builds learners will run. The
 // check's own extras (buildPackages) are installed from the mirror they came
@@ -20,6 +23,7 @@ import { WebR } from 'webr';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -78,70 +82,103 @@ const server = createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const repoUrl = `http://127.0.0.1:${server.address().port}`;
 
-// ---- start webR and install the packages ------------------------------------
-const webR = new WebR({ interactive: false });
-await webR.init();
-await webR.FS.mkdir('/work');
-await webR.FS.mount('NODEFS', { root }, '/work');
-const shelter = await new webR.Shelter();
+// ---- one R session with the packages ----------------------------------------
+const rnames = (names) => `c(${names.map((p) => `"${p}"`).join(', ')})`;
+const pkgs = [...config.packages, ...(config.buildPackages ?? [])];
 
-async function run(code) {
-	const res = await shelter.captureR(code, { withAutoprint: false, captureConditions: false });
-	for (const line of res.output) if (line.type === 'stdout' || line.type === 'stderr') console.log(line.data);
-	return res;
-}
-const rstr = async (code) => (await webR.evalRString(code)).trim();
+// webr::install() in Node downloads through one temporary file per process, so
+// two sessions must not install at the same time.
+let installing = Promise.resolve();
 
-let status = 0;
-try {
-	console.log(`${await rstr('R.version.string')} (webR ${webrVersion})`);
-	const pkgs = [...config.packages, ...(config.buildPackages ?? [])];
+async function startR() {
+	const webR = new WebR({ interactive: false });
+	await webR.init();
+	await webR.FS.mkdir('/work');
+	await webR.FS.mount('NODEFS', { root }, '/work');
+	const shelter = await new webR.Shelter();
+
+	/** Run R code and return what it printed. */
+	async function run(code) {
+		const res = await shelter.captureR(code, { withAutoprint: false, captureConditions: false });
+		return res.output.filter((l) => l.type === 'stdout' || l.type === 'stderr').map((l) => l.data);
+	}
+	const rstr = async (code) => (await webR.evalRString(code)).trim();
+	const absent = (names) => rstr(`paste(setdiff(${rnames(names)}, rownames(installed.packages())), collapse = ", ")`);
+
 	await webR.evalRVoid(`
 		webr::mount("/usr/lib/R/site-library", ${JSON.stringify(join(root, 'static/webr-lib', `${library}.js.metadata`))})
 		.libPaths(c("/usr/lib/R/site-library", .libPaths()))
 	`);
-	const notShipped = await rstr(
-		`paste(setdiff(c(${config.packages.map((p) => `"${p}"`).join(', ')}), rownames(installed.packages())), collapse = ", ")`
-	);
+	const notShipped = await absent(config.packages);
 	if (notShipped) throw new Error(`Missing from the app's package image: ${notShipped}`);
 	await webR.evalRVoid('dir.create("/tmp/build-library"); .libPaths(c(.libPaths(), "/tmp/build-library"))');
-	await webR.evalRVoid(
-		`webr::install(c(${(config.buildPackages ?? []).map((p) => `"${p}"`).join(', ')}), repos = "${repoUrl}", lib = "/tmp/build-library", quiet = TRUE)`
+	installing = installing.then(() =>
+		webR.evalRVoid(
+			`webr::install(${rnames(config.buildPackages ?? [])}, repos = "${repoUrl}", lib = "/tmp/build-library", quiet = TRUE)`
+		)
 	);
-	const missing = await rstr(
-		`paste(setdiff(c(${pkgs.map((p) => `"${p}"`).join(', ')}), rownames(installed.packages())), collapse = ", ")`
-	);
+	await installing;
+	const missing = await absent(pkgs);
 	if (missing) throw new Error(`Could not install from vendor/webr-repo: ${missing}`);
+	return { webR, run, rstr };
+}
 
-	// Record exactly what the content was checked against.
-	await run(`local({
-		ip <- installed.packages()
-		ip <- ip[is.na(ip[, "Priority"]) | ip[, "Priority"] != "base", , drop = FALSE]
-		ip <- ip[order(ip[, "Package"]), , drop = FALSE]
-		ip <- ip[!duplicated(ip[, "Package"]), , drop = FALSE]
-		lock <- list(webr = "${webrVersion}", r = R.version.string,
-		             packages = as.list(setNames(ip[, "Version"], ip[, "Package"])))
-		writeLines(jsonlite::toJSON(lock, auto_unbox = TRUE, pretty = TRUE), "/work/content/packages.lock.json")
-	})`);
-
-	for (const t of tracks) {
-		const out = `/work/src/lib/generated/track-${t}.json`;
-		console.log(`\n── ${t} ──`);
-		await run(`.build_args <- c("/work/content/${t}", "${out}"); .build_status <- 0L
-		           source("/work/scripts/content/build.R", local = new.env())`);
-		if (Number(await rstr('as.character(.build_status)')) !== 0) {
-			status = 1;
-			continue;
+/** Build and self-test one track. Returns whether it passed. */
+async function checkTrack({ run, rstr }, t) {
+	const out = `/work/src/lib/generated/track-${t}.json`;
+	const log = [`\n── ${t} ──`];
+	let ok = true;
+	try {
+		log.push(...(await run(`.build_args <- c("/work/content/${t}", "${out}"); .build_status <- 0L
+		           source("/work/scripts/content/build.R", local = new.env())`)));
+		ok = Number(await rstr('as.character(.build_status)')) === 0;
+		if (ok) {
+			log.push(...(await run(`.selftest_args <- c("${out}", "/work/src/lib/r/grader.R"); .selftest_status <- 0L
+			           source("/work/scripts/content/selftest.R", local = new.env())`)));
+			ok = Number(await rstr('as.character(.selftest_status)')) === 0;
 		}
-		await run(`.selftest_args <- c("${out}", "/work/src/lib/r/grader.R"); .selftest_status <- 0L
-		           source("/work/scripts/content/selftest.R", local = new.env())`);
-		if (Number(await rstr('as.character(.selftest_status)')) !== 0) status = 1;
+	} catch (err) {
+		log.push(String(err?.message ?? err));
+		ok = false;
 	}
+	console.log(log.join('\n'));
+	return ok;
+}
+
+// The biggest tracks go first, so that no session is left with a long one at the end.
+const sizeOf = (t) => filesUnder(join(root, 'content', t)).reduce((sum, f) => sum + statSync(f).size, 0);
+const queue = [...tracks].sort((a, b) => sizeOf(b) - sizeOf(a));
+
+let status = 0;
+async function worker(first) {
+	const r = await startR();
+	try {
+		if (first) {
+			console.log(`${await r.rstr('R.version.string')} (webR ${webrVersion})`);
+			// Record exactly what the content was checked against.
+			await r.run(`local({
+				ip <- installed.packages()
+				ip <- ip[is.na(ip[, "Priority"]) | ip[, "Priority"] != "base", , drop = FALSE]
+				ip <- ip[order(ip[, "Package"]), , drop = FALSE]
+				ip <- ip[!duplicated(ip[, "Package"]), , drop = FALSE]
+				lock <- list(webr = "${webrVersion}", r = R.version.string,
+				             packages = as.list(setNames(ip[, "Version"], ip[, "Package"])))
+				writeLines(jsonlite::toJSON(lock, auto_unbox = TRUE, pretty = TRUE), "/work/content/packages.lock.json")
+			})`);
+		}
+		for (let t = queue.shift(); t; t = queue.shift()) if (!(await checkTrack(r, t))) status = 1;
+	} finally {
+		r.webR.close();
+	}
+}
+
+try {
+	const sessions = Math.max(1, Math.min(4, tracks.length, availableParallelism() - 1));
+	await Promise.all(Array.from({ length: sessions }, (_, i) => worker(i === 0)));
 } catch (err) {
 	console.error(String(err?.message ?? err));
 	status = 2;
 } finally {
-	webR.close();
 	server.close();
 }
 

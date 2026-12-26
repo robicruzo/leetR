@@ -4,7 +4,7 @@ LeetCode-style R challenges graded by real R in the browser ([webR](https://docs
 
 It has two kinds of content:
 
-- **Tracks** (`content/`): lessons built on a Socratic loop, Predict → Watch → Probe → Do → Review. Each module has a prediction question, a table-morph animation built from real R output, misconception probes, and 8 pipeline challenges graded by R. Seven tracks are written, 320 challenges in all: 1 *R foundations*, 2 *One-table wrangling*, 3 *Tidy data and reshaping*, 4 *Joins* (on nycflights13), 5 *Real-world data* (readr, janitor, stringr, regex, forcats, lubridate), 6 *Visualization* (ggplot2: plots are graded on what ggplot computes, not on pixels) and 11 *Dates and times* (lubridate: parsing, rounding, periods vs durations, intervals, time zones, with a timeline ruler drawn by R). Skill levels and spaced review are kept in IndexedDB.
+- **Tracks** (`content/`): lessons built on a Socratic loop, Predict → Watch → Probe → Do → Review. Each module has a prediction question, a table-morph animation built from real R output, misconception probes, and 8 challenges graded by R. Eight tracks are written, 368 challenges in all: 1 *R foundations*, 2 *One-table wrangling*, 3 *Tidy data and reshaping*, 4 *Joins* (on nycflights13), 5 *Real-world data* (readr, janitor, stringr, regex, forcats, lubridate), 6 *Visualization* (ggplot2: plots are graded on what ggplot computes, not on pixels), 7 *Programming* (functions, conditionals, loops, `map()`, tidy evaluation, errors: you write functions, and R calls them) and 11 *Dates and times* (lubridate: parsing, rounding, periods vs durations, intervals, time zones, with a timeline ruler drawn by R). Skill levels and spaced review are kept in IndexedDB.
 - **Practice challenges** (`src/challenges/`): write a function. It is graded against hidden cases and property tests on random inputs.
 
 ## Running it
@@ -32,7 +32,7 @@ npm run preview
 - a fix-it starter isn't actually broken;
 - the app's own grader can't tell right from wrong on a challenge.
 
-It records package versions in [`content/packages.lock.json`](content/packages.lock.json), and skips itself when nothing changed (`-- --force` to rerun). The same checks run under native R with `Rscript scripts/content/build.R content/02-wrangling out.json`.
+It checks up to four tracks at a time, each in its own webR session. It records package versions in [`content/packages.lock.json`](content/packages.lock.json), and skips itself when nothing changed (`-- --force` to rerun). The same checks run under native R with `Rscript scripts/content/build.R content/02-wrangling out.json`.
 
 The generated folders (`static/webr`, `static/webr-lib`, `vendor/webr-repo` and `src/lib/generated`) are git-ignored. At runtime nothing is fetched from the internet: webR loads from `/webr/` and mounts its packages from `/webr-lib/`.
 
@@ -43,7 +43,7 @@ The service worker keeps R and the packages (~90 MB) in a cache named after the 
 | Piece | Where |
 |---|---|
 | R engine (webR in its worker, packages, timeouts, restart) | [`src/lib/r/engine.svelte.ts`](src/lib/r/engine.svelte.ts) |
-| Grader: function challenges (`grade`) and track challenges (`grade_snippet`) | [`src/lib/r/grader.R`](src/lib/r/grader.R) |
+| Grader: practice challenges (`grade`) and track challenges (`grade_snippet` for pipelines, `grade_calls` for functions) | [`src/lib/r/grader.R`](src/lib/r/grader.R) |
 | Shared R setup (packages, `penguins_sample`, `mpg`), used by the app and the content check | [`content/setup.R`](content/setup.R) |
 | Track content check + JSON build | [`scripts/content/`](scripts/content/) |
 | Track loader and types | [`src/lib/tracks.ts`](src/lib/tracks.ts) |
@@ -75,6 +75,8 @@ A track challenge is a pipeline whose last value is the answer, run on a named d
 1. checks `forbid` / `require` on every parse token. A rule can name a function, an operator such as `|`, an argument such as `.by`, or a column name.
 2. compares your result with the reference after `ungroup()`. If the challenge sets `compare: {ignore_row_order: true}`, row order is ignored.
 3. runs both again on a seeded half of the dataset, so an answer typed in by hand fails. A challenge can opt out with `robust: false`.
+
+If the challenge asks for a function instead (most of Track 7), the grader calls your function and the reference with the same inputs: the calls shown in the prompt, a few more, and often random ones. It compares the values, and where the lesson is about them, the errors and warnings too.
 
 The content check runs the same grader on every challenge at build time.
 
@@ -128,6 +130,6 @@ On each case the grader calls both the user's function and the reference, then c
 
 ## Known gaps / next steps
 
-- Tracks 1–6 and 11 are written; Tracks 7–10 (programming, R internals, statistics, capstones) are not. CLAUDE.md §4 has the curriculum and §7 the next steps.
+- Tracks 1–7 and 11 are written; Tracks 8–10 (R internals, statistics, capstones) are not. CLAUDE.md §4 has the curriculum and §7 the next steps.
 - The soft interrupt didn't stop a bare `repeat {}` in testing, so the worker-restart fallback is what actually ends runaway loops.
 - `grader.R` runs in the same R session as user code. A determined user can tamper with `.leetr`. That's fine for practice, but don't use it for anything high-stakes.

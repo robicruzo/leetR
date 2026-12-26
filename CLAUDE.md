@@ -19,7 +19,7 @@ Dexie, PWA service worker, webR 0.6.1). Track 2 was folded into it on
   (editor), `/review/`, `/final/`.
 - **Practice challenges** (`src/challenges/`, Markdown + R files): write a
   function, graded by hidden cases + property tests on random inputs (`/c/<id>/`).
-  Kept for later tracks such as Programming.
+  Track 7 has its own function challenges (section 5), so these stay separate.
 
 The chat version (`track2/`, from `r-app-track2.zip`, with its plain-JS
 prototype player) was deleted after the port. The published player
@@ -156,7 +156,7 @@ where the clocks change); the layer stack draws it step by step.
 | 4 | Joins (**built**) | keys · mutating joins · filtering joins · duplicate keys, many-to-many · join_by inequality/rolling | 2 | r4ds 19, MDSR 5, primer 7 |
 | 5 | Real-world data types (**built**, one intro lubridate module) | import + cleaning (readr, janitor) · counts and proportions (marginal/joint/conditional) · stringr · regex · forcats · lubridate | 2 | r4ds 7, 14–17, primer 8–10 |
 | 6 | Visualization (**built**) | aes vs constants · geoms and stats · positions (counts vs proportions) · scales and coords · facets · labels/themes/annotations | 2 | r4ds 1, 9–11, MDSR 2–3, primer 4–5 |
-| 7 | Programming | functions · conditionals · for loops + preallocation · map family · tidy eval `{{ }}` `.data` · errors/warnings/stopifnot | 2 | r4ds 25–26, MDSR 7, Adv R 8, primer 11 |
+| 7 | Programming (**built**) | functions · conditionals · for loops + preallocation · map family · tidy eval `{{ }}` `.data` · errors/warnings/stopifnot | 2 | r4ds 25–26, MDSR 7, Adv R 8, primer 11 |
 | 8 | R internals | names/values, copy-on-modify · environments, scoping · closures, function factories · lazy evaluation · S3 | 7 | Adv R 2, 6–7, 10, 13 |
 | 9 | Statistics with R | d/p/q/r · simulation · bootstrap · lm() | 6, 7 | MDSR 9, 13, App. E, primer 11 |
 | 10 | Capstones | Berkeley admissions + Simpson's paradox · NYC flights investigation | 1–6 | primer 6–8, r4ds 19 |
@@ -246,10 +246,27 @@ The half-sample re-run applies to plots too. Plot challenges get
 geom_smooth"); the app's "Draw the expected plot" button runs the hidden
 solution in R.
 
+**Grading a function challenge** (Track 7, `.leetr$grade_calls`): a track
+challenge with `fn:` asks for a function instead of a pipeline.
+1. The `forbid`/`require` rules, as above. The code must define `fn`.
+2. Learner's and reference function get the same calls, each after
+   `set.seed(1)`: the `calls` the learner sees, then the `more` calls (one
+   line if all pass, else the first failure), then `random_call` on `runs`
+   (20) seeded inputs made by `random`. No half-sample re-run: other calls
+   do that job.
+3. Values are compared with waldo (plots with `compare_plots()`). If the
+   reference stops with an error, the learner's must too. Error, warning and
+   message *text* counts only with `compare: {condition_text: true}`; whether
+   a warning or message appears counts with `compare: {conditions: true}`.
+4. `NA` and `NA_real_` count as equal, and names on a table's column are
+   ignored, because neither can be seen in the printed result.
+Run prints the visible calls with the learner's results, like a console.
+
 **selftest.R** fails the build unless: every solution passes against itself;
 every fix starter fails; a `deparse()`d literal of each expected answer fails
 (unless `robust: false`; skipped for answers over 2,000 rows, which nobody
-types in); each forbidden token slipped into the solution is caught.
+types in); for a function challenge, a function that always returns the first
+call's answer fails; each forbidden token slipped into the solution is caught.
 
 Totals:
 
@@ -261,6 +278,7 @@ Totals:
 | 1, `content/01-foundations` | 6 | 24 | 48 | 12 | 25 | 1,162 |
 | 5, `content/05-real-data` | 6 | 24 | 48 | 12 | 27 | 1,272 |
 | 6, `content/06-visualization` | 6 | 23 | 48 | 12 | 32 plot steps | 1,339 |
+| 7, `content/07-programming` | 6 | 30 | 48 | 12 | 37 | 1,829 |
 | 11, `content/11-dates` | 5 | 23 | 40 | 10 | 24 + 6 ruler steps | 1,204 |
 
 ### Content format
@@ -361,6 +379,22 @@ correct answer can order columns differently (pivot_wider names columns in
 order of first appearance; unite() puts the new column first). `robust: false`
 (with a comment why) only when the half-sample re-run cannot work, e.g. on
 6-row tables where a group loses a member: then a typed-in answer can pass.
+
+Function challenges (type write, fix or constrained) add:
+```yaml
+  fn: rescale01                     # the function the learner must define
+  calls: ["rescale01(c(1, 3))"]     # shown, with what the reference returns
+  more: ["rescale01(5)"]            # shown only when one fails
+  random: |                         # optional: code that makes variables ...
+    x <- rnorm(sample(3:10, 1))
+  random_call: rescale01(x)         # ... and the call that uses them
+  runs: 20                          # optional
+  errors: true                      # the reference is meant to stop on some call
+  starter: |                        # optional for write; default: an empty function
+```
+Every call must be unique (the results list is keyed by its text). A call
+that returns a ggplot gives the challenge its "Draw the expected plots"
+button. The page shows only the datasets that the calls name.
 
 Datasets: `penguins_sample` and `stocks` (7-row quarterly prices with one
 explicit NA and one absent row, after r4ds 18.3) are defined in
@@ -527,15 +561,20 @@ It runs under webR (`.build_args` set by check.mjs) or native R
    intervals, time zones), 40 challenges, the timeline ruler. Checked in the
    browser (dev and the Pages-like production build): the rulers draw, the
    time-zone and interval tables fit, and date challenges grade.
-   Next: Tracks 7–10 (programming, R internals, statistics, capstones), or
-   the janitor modules.
-8. ~~**Deploy to GitHub Pages.**~~ **Done 2026-11-24**: every push to main
+8. ~~**Track 7, programming.**~~ **Written 2026-12-25**: 6 modules, 48
+   challenges, 31 of them (and the final problem) graded by calling the
+   learner's function (`grade_calls`, section 5). Checked in the browser: right and typical
+   wrong answers, errors and warnings, plots, the infinite-loop limit, and
+   challenges from the older tracks.
+   Next: Tracks 8–10 (R internals, statistics, capstones), or the janitor
+   modules.
+9. ~~**Deploy to GitHub Pages.**~~ **Done 2026-11-24**: every push to main
    builds and deploys (`.github/workflows/deploy.yml`) to
    https://robicruzo.github.io/leetR/. Tested locally first with
    `npm run serve:pages` (Pages-like server: sub-path, no COOP/COEP): the
    first visit reloads once, then the page is isolated via the service worker;
    grading and offline both work under /leetR/.
-9. Smaller follow-ups:
+10. Smaller follow-ups:
    - a review queue across all tracks;
    - lazy-loading ggplot2 at runtime (it is mounted at boot, though only `mpg` uses it so far).
 
@@ -630,6 +669,16 @@ It runs under webR (`.build_args` set by check.mjs) or native R
 - The content check rewrites `src/lib/generated/*.json` while the dev server
   watches it; build.R writes to `.tmp` and renames, or Vite can read a
   half-written file (`EOF while parsing`).
+- `check.mjs` checks up to four tracks at once, each in its own webR session
+  (1:07 instead of 2:21 with 8 tracks). `webr::install()` in Node downloads
+  through one temporary file per process, so the sessions install one after
+  another; in parallel they fail with "package not found".
+- `summarise("mean_{{ var }}" = …)` is valid R: the braces just stay in the
+  name. Only `:=` fills them in.
+- **Browser tests that submit answers:** use `http://[::1]:5173`, not
+  `localhost:5173`. It is a different origin, so it has its own IndexedDB and
+  the author's progress stays untouched. While the browser pane is hidden,
+  animations pause: wait before judging a screenshot.
 - Prerendered pages can't read the query string in `load()`; read
   `location.search` in `onMount` (the `?review=` link). Link to the slash form
   (`.../c/<id>/?review=`) so the query never goes through a redirect.

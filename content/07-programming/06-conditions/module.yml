@@ -1,0 +1,76 @@
+id: 06-conditions
+title: "Errors and warnings: fail early, recover on purpose"
+key_idea: >-
+  An error stops the function: no result. A warning lets it finish and
+  reports afterwards that something looks wrong. A message is only
+  information. Good functions check their inputs at the top and stop with a
+  sentence that says what to fix, because a wrong answer that looks right is
+  worse than an error. When a failure is expected, catch it on purpose:
+  tryCatch() for one call, possibly() or safely() inside a map().
+subskills:
+  - {id: er-kinds, name: "Errors stop; warnings and messages don't"}
+  - {id: er-check, name: "stopifnot() checks the inputs first"}
+  - {id: er-signal, name: "stop() and warning() say what is wrong"}
+  - {id: er-catch, name: "tryCatch() turns an error into a value"}
+  - {id: er-possibly, name: "possibly() and safely() keep a map() going"}
+readings:
+  - {label: "Advanced R 8, Conditions", url: "https://adv-r.hadley.nz/conditions.html"}
+  - {label: "purrr: safely(), possibly() and quietly()", url: "https://purrr.tidyverse.org/reference/index.html"}
+  - {label: "STAT 7500 primer ch. 11 (statistical programming)", url: ""}
+
+predict:
+  skill: er-kinds
+  code: |
+    double_text <- function(x) {
+      number <- as.numeric(x)
+      number * 2
+    }
+    double_text(c("10", "-5", "two", "0"))
+  ask: "\"two\" can't be turned into a number. What does the call return?"
+  options:
+    - {choice: "20, -10, NA, 0", correct: true}
+    - choice: "Nothing: it stops with an error"
+      misconception: bad-input-always-errors
+      probe: "as.numeric(\"two\") prints \"NAs introduced by coercion\". Is that an error or a warning? What is the difference for the next line?"
+    - choice: "20, -10, 0"
+      misconception: bad-values-dropped
+      probe: "Four values went in. Does as.numeric() ever return fewer values than it got?"
+  verify: 'paste(result, collapse = ", ")'
+
+probes:
+  - id: p-stopifnot-na
+    skill: er-check
+    ask: "A function starts with stopifnot(x > 0). What happens when x is NA?"
+    options:
+      - {choice: "It stops: NA is not TRUE", correct: true}
+      - choice: "It continues, because NA > 0 is not FALSE"
+        misconception: only-false-fails
+        probe: "stopifnot() needs every condition to be TRUE. Is NA TRUE?"
+      - choice: "It gives a warning and continues"
+        misconception: stopifnot-warns
+        probe: "What does the name of the function say?"
+    right_followup: "Are you sure? And when x is an empty vector, numeric(0)?"
+    explain: >-
+      stopifnot() continues only if everything is TRUE. NA > 0 is NA, which
+      is not TRUE, so it stops. That is usually what you want from a check.
+      Empty input is the trap: numeric(0) > 0 contains no value that isn't
+      TRUE, so the check passes. Add length(x) > 0 if that matters.
+    verify: '{ f <- function(x) { stopifnot(x > 0); "ok" }; inherits(try(f(NA), silent = TRUE), "try-error") && f(numeric(0)) == "ok" }'
+  - id: p-catch-warning
+    skill: er-catch
+    ask: "What does tryCatch({ warning(\"careful\"); \"finished\" }, warning = function(w) \"caught\") return?"
+    options:
+      - {choice: "caught", correct: true}
+      - choice: "finished"
+        misconception: catching-resumes
+        probe: "Without tryCatch() the code would go on after the warning. When tryCatch() jumps to the handler, does it come back?"
+      - choice: "finished, with a warning"
+        misconception: handler-only-for-errors
+        probe: "There is a handler named warning here. What is it for?"
+    right_followup: "Are you sure? What would you use to hide a warning but keep the result?"
+    explain: >-
+      As soon as the warning is signalled, tryCatch() leaves the code it was
+      running and returns the handler's value. "finished" is never reached.
+      To let the code finish without showing the warning, use
+      suppressWarnings().
+    verify: 'tryCatch({ warning("careful"); "finished" }, warning = function(w) "caught") == "caught" && suppressWarnings({ warning("careful"); "finished" }) == "finished"'

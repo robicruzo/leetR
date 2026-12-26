@@ -172,7 +172,8 @@
 		<h2>4 · Do</h2>
 		<p class="small">
 			Two warm-ups, three core, two stretch and one brain-melter. R grades each one: your result is compared with the
-			reference, then both are run again on a different sample of the data. Opening a hint or the solution is recorded
+			reference, then both are run again on a different sample of the data. If you wrote a function, it is called with
+			other inputs instead. Opening a hint or the solution is recorded
 			honestly.
 		</p>
 		{#each m.challenges as ch, i (ch.id)}

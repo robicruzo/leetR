@@ -15,6 +15,8 @@ problem <- function(...) { msg <- paste0(...); problems <<- c(problems, msg); sa
 
 # Packages and shared data (penguins_sample, mpg): the same file the app sources.
 source(file.path(dirname(track_dir), "setup.R"))
+# The app's grader, to run and describe function challenges (defines .leetr).
+source(file.path(dirname(track_dir), "..", "src", "lib", "r", "grader.R"))
 options(width = 72, pillar.width = 72, tibble.print_min = 5, tibble.print_max = 5, cli.num_colors = 1)
 
 fmt <- function(v) {
@@ -251,11 +253,40 @@ same_result <- function(a, b, ignore_order) {
   if (ignore_order) { a <- arrange(a, across(everything())); b <- arrange(b, across(everything())) }
   isTRUE(all.equal(as.data.frame(a), as.data.frame(b), check.attributes = FALSE))
 }
+# A function challenge: `fn` names the function to define, `calls` are the
+# example calls. Their transcript is the expected result the app shows.
+check_function <- function(ch, out, where) {
+  out$fn <- ch$fn
+  out$calls <- AI(unlist(ch$calls)); out$more <- AI(unlist(ch$more))
+  out$random <- ch$random; out$random_call <- ch$random_call; out$runs <- ch$runs
+  if (!length(ch$calls)) problem(where, ": a function challenge needs `calls`")
+  if (is.null(ch$random) != is.null(ch$random_call)) problem(where, ": `random` and `random_call` go together")
+  if (anyDuplicated(c(unlist(ch$calls), unlist(ch$more)))) problem(where, ": the same call is listed twice")
+  env <- tryCatch(.leetr$source_into(ch$solution), error = function(e) { problem(where, ": solution fails: ", conditionMessage(e)); NULL })
+  if (is.null(env)) return(out)
+  if (!is.function(get0(ch$fn, envir = env, inherits = FALSE))) problem(where, ": the solution does not define ", ch$fn)
+  out$expected <- .leetr$transcript(ch$solution, unlist(ch$calls))
+  # The reference may stop on purpose (that is the lesson of an error
+  # challenge), but only where the challenge says so.
+  for (call in c(unlist(ch$calls), unlist(ch$more))) {
+    r <- .leetr$try_call(call, env)
+    if (inherits(r$value, "ggplot")) out$plot <- TRUE
+    if (!is.null(r$error) && !isTRUE(ch$errors)) problem(where, ": ", call, " fails: ", r$error, " (if that is the point, add `errors: true`)")
+  }
+  toks <- tokens_of(ch$solution)
+  for (f in unlist(ch$forbid)) if (f %in% toks) problem(where, ": solution uses forbidden ", f)
+  for (r in unlist(ch$require)) if (!r %in% toks) problem(where, ": solution lacks required ", r)
+  if (ch$type == "fix") {
+    bad <- tryCatch(.leetr$source_into(ch$starter), error = function(e) e)
+    out$starter_error <- if (inherits(bad, "error")) conditionMessage(bad) else NULL
+  }
+  out
+}
 check_challenge <- function(ch, mod_id) {
   where <- paste0(mod_id, "/", ch$id)
   env <- new_env()
   code <- if (ch$type == "predict") ch$code else ch$solution
-  res <- tryCatch(withCallingHandlers(run_code(code, env), warning = function(w) invokeRestart("muffleWarning")),
+  res <- if (!is.null(ch$fn)) NULL else tryCatch(withCallingHandlers(run_code(code, env), warning = function(w) invokeRestart("muffleWarning")),
                   error = function(e) { problem(where, ": solution fails: ", conditionMessage(e)); NULL })
   out <- list(id = ch$id, tier = ch$tier, type = ch$type, skill = ch$skill, prompt = ch$prompt,
               hint = ch$hint, solution = ch$solution, starter = ch$starter, code = ch$code,
@@ -270,6 +301,7 @@ check_challenge <- function(ch, mod_id) {
       problem(where, ": compare ", k, " must all be names; quote \"y\" (YAML reads it as TRUE)")
     }
   }
+  if (!is.null(ch$fn)) return(check_function(ch, out, where))
   if (is.null(res)) return(out)
   if (inherits(res, "ggplot")) {
     # A plot: check it builds, and describe it instead of printing (drawing).

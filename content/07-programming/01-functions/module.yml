@@ -1,0 +1,80 @@
+id: 01-functions
+title: "Functions: write a computation once, use it anywhere"
+key_idea: >-
+  A function has a name, arguments and a body. When you call it, R makes a
+  fresh, private workspace: the arguments become new variables there, the
+  body runs, and the value of the last expression is returned. Nothing you
+  assign inside changes the variables outside. Write one when you have
+  copied the same code for the third time.
+subskills:
+  - {id: fn-define, name: "Turn repeated code into a function"}
+  - {id: fn-return, name: "A function returns its last value"}
+  - {id: fn-local, name: "Variables made inside a function stay inside"}
+  - {id: fn-args, name: "Arguments match by name, then by position; defaults fill the rest"}
+  - {id: fn-dots, name: "... passes extra arguments on"}
+readings:
+  - {label: "r4ds 25, Functions", url: "https://r4ds.hadley.nz/functions.html"}
+  - {label: "Advanced R 6, Functions", url: "https://adv-r.hadley.nz/functions.html"}
+  - {label: "STAT 7500 primer ch. 11 (statistical programming)", url: ""}
+
+predict:
+  skill: fn-local
+  code: |
+    x <- 10
+    double_it <- function(x) {
+      x <- x * 2
+      x
+    }
+    double_it(x)
+    x
+  ask: "double_it(x) returns 20. What does the last line, x, show?"
+  options:
+    - {choice: "10", correct: true}
+    - choice: "20"
+      misconception: assignment-leaks-out
+      probe: "The function has its own x. When it assigns to x, which of the two changes?"
+    - choice: "An error: x no longer exists"
+      misconception: argument-consumed
+      probe: "Passing x to a function hands over its value. Is the original used up?"
+  verify: 'result'
+
+probes:
+  - id: p-args-match
+    skill: fn-args
+    ask: "f <- function(x, digits = 1) round(x, digits). What does f(digits = 2, 3.14159) return?"
+    options:
+      - {choice: "3.14", correct: true}
+      - choice: "3.1"
+        misconception: default-wins
+        probe: "The default is used only when the caller says nothing about digits. Did this caller?"
+      - choice: "2"
+        misconception: position-only
+        probe: "If arguments matched by position alone, x would be 2. What does writing digits = change?"
+      - choice: "An error: the arguments are in the wrong order"
+        misconception: order-is-fixed
+        probe: "One argument is named. Which one is left for the unnamed 3.14159?"
+    right_followup: "Are you sure? What would f(2, 3.14159) return, without the name?"
+    explain: >-
+      R first matches the arguments you name, then gives the unnamed ones
+      to the remaining arguments from left to right. digits is taken by
+      name, so 3.14159 goes to x. A default such as digits = 1 only fills
+      in for an argument the caller leaves out.
+    verify: '(function(x, digits = 1) round(x, digits))(digits = 2, 3.14159)'
+  - id: p-last-assign
+    skill: fn-return
+    ask: "half <- function(x) { y <- x / 2 }. You type half(10) in the console. What happens?"
+    options:
+      - {choice: "Nothing is printed, but the function did return 5", correct: true}
+      - choice: "Nothing is printed, because the function returns nothing"
+        misconception: assignment-returns-nothing
+        probe: "Try z <- half(10) and look at z. Where would that value come from?"
+      - choice: "5 is printed"
+        misconception: always-prints
+        probe: "When you type y <- 5 in the console, does R print anything?"
+    right_followup: "Are you sure? Then how would you change the function so that half(10) prints 5?"
+    explain: >-
+      A function returns the value of its last expression, and an
+      assignment has a value too: 5. R just doesn't print the result of an
+      assignment. So half(10) looks as if it did nothing, although
+      z <- half(10) stores 5. End with y, or simply write x / 2.
+    verify: 'local({ half <- function(x) { y <- x / 2 }; r <- withVisible(half(10)); !r$visible && r$value == 5 })'
