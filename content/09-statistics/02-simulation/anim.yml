@@ -1,0 +1,22 @@
+# The sampling machine: sampling_machine() in content/setup.R draws samples,
+# computes a statistic of each, and piles the results up.
+plots:
+  - code: |
+      sampling_machine(penguins$body_mass_g, n = 25, samples = 1, xlab = "Body mass (g)")
+    caption: "Top: all 342 weighed penguins; the dashed line is their mean. Middle: one random sample of 25; the orange line is its mean, 4,156 g. Bottom: that mean is stored as the first result."
+    skill: sm-recipe
+  - code: |
+      sampling_machine(penguins$body_mass_g, n = 25, samples = 2, xlab = "Body mass (g)")
+    caption: "Draw 25 again. Other penguins, another mean. Everything in the middle is thrown away; only the mean is kept."
+    skill: sm-recipe
+  - code: |
+      sampling_machine(penguins$body_mass_g, n = 25, samples = 30, xlab = "Body mass (g)")
+    caption: "After 30 samples a pattern begins to show. The means lie much closer together than the penguins do, because heavy and light penguins balance out within a sample."
+  - code: |
+      sampling_machine(penguins$body_mass_g, n = 25, samples = 2000, xlab = "Body mass (g)")
+    caption: "After 2,000 samples: a bell shape around the true mean, although the population at the top isn't one. The means have a standard deviation of about 160 g, which is 802 / sqrt(25). This number is called the standard error."
+    skill: sm-error
+  - code: |
+      sampling_machine(penguins$body_mass_g, n = 100, samples = 2000, xlab = "Body mass (g)")
+    caption: "Now 100 penguins per sample, four times as many. The pile is half as wide: 802 / sqrt(100) is 80 g. More samples would make the shape smoother, but not narrower. Only a larger n does that."
+    skill: sm-error

@@ -1,0 +1,141 @@
+- id: lm-tidy
+  tier: warm-up
+  type: write
+  skill: lm-broom
+  prompt: "Fit a linear model for body_mass_g with flipper_length_mm as the only predictor, and return its coefficients as a tibble, with broom's default columns."
+  hint: "lm(y ~ x, data = penguins), then tidy()."
+  starter: |
+    lm(, data = penguins)
+  solution: |
+    lm(body_mass_g ~ flipper_length_mm, data = penguins) |>
+      tidy()
+
+- id: lm-n-coef
+  tier: warm-up
+  type: predict
+  skill: lm-group
+  prompt: "species has three levels. How many coefficients does this model have?"
+  code: |
+    fit <- lm(body_mass_g ~ flipper_length_mm + species, data = penguins)
+    length(coef(fit))
+  options: ["4", "3", "5"]
+  verify: 'result'
+  explain: "The intercept, one slope for flipper length, and two for species: Chinstrap and Gentoo. The first level, Adelie, is the reference, so it has no coefficient of its own."
+
+- id: lm-new-cases
+  tier: core
+  type: write
+  skill: lm-new
+  prompt: >-
+    Fit body mass by flipper length, and predict the body
+    mass for flippers of 190, 200 and 210 mm. Return a tibble with the
+    columns flipper_length_mm and .fitted.
+  hint: "Make a tibble with a column flipper_length_mm, and give it to augment(fit, newdata = …)."
+  starter: |
+    fit <- lm(body_mass_g ~ flipper_length_mm, data = penguins)
+
+  solution: |
+    fit <- lm(body_mass_g ~ flipper_length_mm, data = penguins)
+    augment(fit, newdata = tibble(flipper_length_mm = c(190, 200, 210)))
+
+- id: lm-fix-dollar
+  tier: core
+  type: fix
+  skill: lm-new
+  data: mpg
+  prompt: >-
+    We want the predicted hwy for engines of 2 and 4 litres: two numbers.
+    The code returns one number for every car in the data, with a warning.
+    Fix it.
+  hint: "The model was built from mpg$displ, not from a column called displ. So where could predict() use the new displ?"
+  starter: |
+    fit <- lm(mpg$hwy ~ mpg$displ)
+    unname(predict(fit, newdata = tibble(displ = c(2, 4))))
+  solution: |
+    fit <- lm(hwy ~ displ, data = mpg)
+    unname(predict(fit, newdata = tibble(displ = c(2, 4))))
+
+- id: lm-surprises
+  tier: core
+  type: write
+  skill: lm-resid
+  data: mpg
+  prompt: >-
+    Which cars surprise a model of hwy by displ the most? Fit it, and return
+    the 5 rows with the largest residuals in absolute value (keep ties), the
+    largest first. Return the columns displ, hwy, .fitted and .resid.
+  hint: "augment(fit) has one row per car, with .fitted and .resid. slice_max(abs(.resid), n = 5) keeps the largest and sorts them."
+  solution: |
+    lm(hwy ~ displ, data = mpg) |>
+      augment() |>
+      slice_max(abs(.resid), n = 5) |>
+      select(displ, hwy, .fitted, .resid)
+
+- id: lm-adjusted
+  tier: stretch
+  type: predict
+  skill: lm-adjust
+  prompt: "Alone, displ has a slope of -3.5: one litre more, 3.5 miles per gallon less. Large engines also have more cylinders. We add cyl to the model. What happens to the slope of displ?"
+  code: |
+    alone <- coef(lm(hwy ~ displ, data = mpg))[["displ"]]
+    with_cyl <- coef(lm(hwy ~ displ + cyl, data = mpg))[["displ"]]
+    c(alone, with_cyl)
+  options: ["It moves closer to 0", "It stays the same", "It becomes more negative"]
+  verify: 'if (abs(result[2]) < abs(result[1]) - 0.5) "It moves closer to 0" else if (result[2] < result[1] - 0.5) "It becomes more negative" else "It stays the same"'
+  explain: "It goes from -3.5 to -2.0. Before, displ also got the blame for the cylinders that come with a large engine. Now it compares cars with the same number of cylinders, and part of the difference is credited to cyl (-1.4 per cylinder)."
+
+- id: lm-per-species
+  tier: stretch
+  type: write
+  skill: lm-coef
+  prompt: >-
+    Fit body_mass_g by flipper_length_mm separately for each species. Return
+    one row per species with the columns species, estimate and std.error, for
+    the slope only (not the intercept).
+  hint: "tidy() returns two rows per model, so use reframe() with .by = species. Inside it, lm(body_mass_g ~ flipper_length_mm) finds the columns of the current group. Then filter() on term."
+  solution: |
+    penguins |>
+      reframe(tidy(lm(body_mass_g ~ flipper_length_mm)), .by = species) |>
+      filter(term == "flipper_length_mm") |>
+      select(species, estimate, std.error)
+  compare: {ignore_row_order: true}
+
+- id: lm-by-hand
+  tier: brain-melter
+  type: constrained
+  skill: lm-resid
+  prompt: >-
+    Build it yourself. Write my_lm(x, y), which fits a line without lm() and
+    returns a tibble with one row and three columns: intercept, slope, and
+    r.squared. The slope is cov(x, y) / var(x), and the line goes through the
+    point (mean(x), mean(y)). R² is 1 minus the sum of squared residuals
+    divided by the sum of squared distances of y from its mean. Use only the
+    pairs in which both values are known.
+  hint: "First keep <- !is.na(x) & !is.na(y), and cut both vectors down to it. The intercept is mean(y) - slope * mean(x). The residuals are y - (intercept + slope * x)."
+  fn: my_lm
+  calls:
+    - my_lm(c(1, 2, 3, 4), c(2, 4, 5, 9))
+    - my_lm(penguins$flipper_length_mm, penguins$body_mass_g)
+  more:
+    - my_lm(c(1, 2, NA, 4), c(3, NA, 1, 9))
+    - my_lm(mpg$displ, mpg$hwy)
+  random: |
+    x <- round(rnorm(12, 10, 3), 1)
+    y <- round(2 * x + rnorm(12, 0, 4), 1)
+    y[sample(12, 2)] <- NA
+  random_call: my_lm(x, y)
+  forbid: ["lm", "lm.fit", "lsfit", "glm"]
+  solution: |
+    my_lm <- function(x, y) {
+      keep <- !is.na(x) & !is.na(y)
+      x <- x[keep]
+      y <- y[keep]
+      slope <- cov(x, y) / var(x)
+      intercept <- mean(y) - slope * mean(x)
+      resid <- y - (intercept + slope * x)
+      tibble(
+        intercept = intercept,
+        slope = slope,
+        r.squared = 1 - sum(resid^2) / sum((y - mean(y))^2)
+      )
+    }

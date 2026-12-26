@@ -1,0 +1,164 @@
+- id: ds-between
+  tier: warm-up
+  type: write
+  skill: ds-p
+  prompt: >-
+    Write p_between(lo, hi, mean, sd), which returns the share of a normal
+    distribution that lies between lo and hi.
+  hint: "The share below hi, minus the share below lo."
+  fn: p_between
+  calls:
+    - p_between(90, 110, mean = 100, sd = 10)
+    - p_between(-1.96, 1.96, mean = 0, sd = 1)
+  more:
+    - p_between(3000, 5000, 4202, 802)
+    - p_between(5, 5, 0, 10)
+  solution: |
+    p_between <- function(lo, hi, mean, sd) {
+      pnorm(hi, mean, sd) - pnorm(lo, mean, sd)
+    }
+
+- id: ds-inverse
+  tier: warm-up
+  type: predict
+  skill: ds-q
+  prompt: "What does this return?"
+  code: |
+    qnorm(pnorm(1.5))
+  options: ["1.5", "0.9332", "0.5"]
+  verify: 'format(result)'
+  explain: "pnorm(1.5) is the share below 1.5, about 0.9332. qnorm() then asks which value has that share below it, and that brings you back to 1.5. p and q undo each other."
+
+- id: ds-top
+  tier: core
+  type: write
+  skill: ds-q
+  prompt: >-
+    Write top_cutoff(share, mean, sd), which returns the value that only the
+    top share of a normal distribution exceeds. For example, with share =
+    0.05, 5% of the values lie above the result.
+  hint: "qnorm() counts from the left. If 5% lie above the cutoff, how much lies below it?"
+  fn: top_cutoff
+  calls:
+    - top_cutoff(0.05, mean = 100, sd = 10)
+    - top_cutoff(0.5, mean = 100, sd = 10)
+  more:
+    - top_cutoff(c(0.01, 0.1), 0, 1)
+  solution: |
+    top_cutoff <- function(share, mean, sd) {
+      qnorm(1 - share, mean, sd)
+    }
+
+- id: ds-fix-at-least
+  tier: core
+  type: fix
+  skill: ds-count
+  prompt: "p_at_least(k, n, p) should return the probability of at least k successes in n tries, each with probability p. Its answers are too small. Fix it."
+  hint: "p_at_least(0, n, p) has to be 1: at least 0 successes is certain. What does the code give?"
+  fn: p_at_least
+  calls:
+    - p_at_least(7, 10, 0.5)
+    - p_at_least(0, 10, 0.5)
+  more:
+    - p_at_least(10, 10, 0.9)
+    - p_at_least(1:3, 5, 0.2)
+  starter: |
+    p_at_least <- function(k, n, p) {
+      1 - pbinom(k, n, p)
+    }
+  solution: |
+    p_at_least <- function(k, n, p) {
+      1 - pbinom(k - 1, n, p)
+    }
+
+- id: ds-within-sd
+  tier: core
+  type: write
+  skill: ds-apply
+  prompt: >-
+    In a normal distribution, 68% of the values lie within one standard
+    deviation of the mean. Is that true for penguins? For each species,
+    compute observed: the share of flipper_length_mm values that are at most
+    one sd (of that species) away from the species' mean. Ignore NAs. Return
+    the columns species and observed.
+  hint: "abs(x - mean(x)) <= sd(x) is TRUE for the values within one sd, and the mean of TRUEs and FALSEs is a share. Every function needs na.rm = TRUE."
+  solution: |
+    penguins |>
+      summarise(
+        observed = mean(
+          abs(flipper_length_mm - mean(flipper_length_mm, na.rm = TRUE)) <= sd(flipper_length_mm, na.rm = TRUE),
+          na.rm = TRUE
+        ),
+        .by = species
+      )
+  compare: {ignore_row_order: true}
+
+- id: ds-unif-height
+  tier: stretch
+  type: predict
+  skill: ds-d
+  prompt: "runif() draws numbers between min and max, all equally likely. What is the height of that flat curve between 0 and 0.5?"
+  code: |
+    dunif(0.25, min = 0, max = 0.5)
+  options: ["2", "0.5", "1", "0.25"]
+  verify: 'result'
+  explain: "The area must be 1, and the shape is a rectangle 0.5 wide. So it has to be 2 high: 0.5 × 2 = 1. A density is a height, not a probability, so it may be above 1."
+
+- id: ds-t-interval
+  tier: stretch
+  type: write
+  skill: ds-apply
+  prompt: >-
+    Write mean_ci(x, level = 0.95), the classic confidence interval for a
+    mean: the mean, plus and minus a multiple of the standard error,
+    sd / sqrt(n). The multiple comes from the t distribution with n - 1
+    degrees of freedom, and leaves half of 1 - level in each tail. Drop NAs
+    first. Return a vector of two numbers: the lower and the upper end.
+  hint: "For level = 0.95 the multiple is qt(0.975, df = n - 1). In general the share below it is 1 - (1 - level) / 2."
+  fn: mean_ci
+  calls:
+    - mean_ci(c(4, 6, 8, 10))
+    - mean_ci(penguins$body_mass_g)
+    - mean_ci(penguins$body_mass_g, level = 0.5)
+  more:
+    - mean_ci(c(1, NA, 3))
+  random: |
+    x <- round(rnorm(sample(3:20, 1), 50, 10), 1)
+  random_call: mean_ci(x, 0.9)
+  solution: |
+    mean_ci <- function(x, level = 0.95) {
+      x <- x[!is.na(x)]
+      n <- length(x)
+      margin <- qt(1 - (1 - level) / 2, df = n - 1) * sd(x) / sqrt(n)
+      mean(x) + c(-1, 1) * margin
+    }
+
+- id: ds-overbook
+  tier: brain-melter
+  type: write
+  skill: ds-count
+  prompt: >-
+    A plane has a number of seats. Each passenger with a ticket shows up
+    with probability p, independently of the others. The airline sells more
+    tickets than seats, but accepts at most a given risk that more people
+    show up than there are seats. Write max_tickets(seats, p, risk), which
+    returns the largest number of tickets it can sell.
+  hint: "With n tickets, the probability of too many people is 1 - pbinom(seats, n, p). Try many values of n at once, from seats up to, say, 3 * seats + 20 (p is at least 0.5 here), and keep the largest that is acceptable."
+  fn: max_tickets
+  calls:
+    - max_tickets(100, p = 0.9, risk = 0.05)
+    - max_tickets(100, p = 0.9, risk = 0.5)
+    - max_tickets(100, p = 1, risk = 0.05)
+  more:
+    - max_tickets(10, 0.8, 0.1)
+    - max_tickets(1, 0.5, 0.3)
+  random: |
+    seats <- sample(5:200, 1)
+    p <- round(runif(1, 0.6, 0.99), 2)
+    risk <- sample(c(0.01, 0.05, 0.1, 0.2), 1)
+  random_call: max_tickets(seats, p, risk)
+  solution: |
+    max_tickets <- function(seats, p, risk) {
+      n <- seats:(3 * seats + 20)
+      max(n[1 - pbinom(seats, n, p) <= risk])
+    }

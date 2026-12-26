@@ -1,0 +1,77 @@
+id: 04-lm
+title: "lm(): fit a line, and read what it says"
+key_idea: >-
+  lm(y ~ x, data) finds the line for which the squared distances between the
+  points and the line add up to the least. The slope says how much y differs,
+  on average, between two cases whose x differs by 1. Add another variable,
+  and the slope now compares cases that are equal in that one, which can
+  even turn its sign around. broom turns a fit into tibbles: tidy() for the
+  coefficients, augment() for the cases, glance() for the whole model.
+subskills:
+  - {id: lm-coef, name: "A slope is the difference in y per unit of x"}
+  - {id: lm-group, name: "A factor's coefficients are differences from its first level"}
+  - {id: lm-adjust, name: "With more variables, a slope compares like with like"}
+  - {id: lm-resid, name: "A residual is observed minus fitted"}
+  - {id: lm-new, name: "Predict for new cases, with column names that match"}
+  - {id: lm-broom, name: "tidy(), augment() and glance() give tibbles"}
+readings:
+  - {label: "IMS 7, Linear regression with one predictor", url: "https://openintro-ims.netlify.app/model-slr"}
+  - {label: "IMS 8, Linear regression with several predictors", url: "https://openintro-ims.netlify.app/model-mlr"}
+  - {label: "MDSR appendix E, Regression modeling", url: "https://mdsr-book.github.io/mdsr3e/E-regression.html"}
+  - {label: "Introduction to broom", url: "https://broom.tidymodels.org/articles/broom.html"}
+  - {label: "STAT 7500 primer ch. 11 (statistical programming)", url: ""}
+
+predict:
+  skill: lm-adjust
+  code: |
+    fit <- lm(bill_depth_mm ~ bill_length_mm, data = penguins)
+    coef(fit)[["bill_length_mm"]]
+  ask: "Within each of the three species, penguins with longer bills also have deeper bills. We fit one line to all penguins together. What is the slope?"
+  options:
+    - {choice: "Negative", correct: true}
+    - choice: "Positive"
+      misconception: groups-agree-with-whole
+      probe: "Gentoo penguins have long bills that are not deep, and Adelie penguins short bills that are deep. Which way does a line through both groups run?"
+    - choice: "Zero"
+      misconception: effects-cancel
+      probe: "Why should the differences between the species cancel the ones within a species exactly?"
+  verify: 'if (result < 0) "Negative" else if (result > 0) "Positive" else "Zero"'
+
+probes:
+  - id: p-reference
+    skill: lm-group
+    ask: "lm(body_mass_g ~ species, penguins) gives (Intercept) 3701, speciesChinstrap 32 and speciesGentoo 1375. What is the mean mass of the Gentoo penguins?"
+    options:
+      - {choice: "5,076 g", correct: true}
+      - choice: "1,375 g"
+        misconception: coefficient-is-group-mean
+        probe: "A penguin of 1,375 g would be tiny. 1,375 more than what?"
+      - choice: "5,108 g"
+        misconception: coefficients-add-up
+        probe: "You added all three. Is a Gentoo penguin also a Chinstrap?"
+    right_followup: "Are you sure? Where is Adelie in this output?"
+    explain: >-
+      Adelie is the first level of the factor, so it becomes the reference:
+      the intercept is its mean, 3,701 g. The other coefficients are
+      differences from it. Gentoo: 3,701 + 1,375 = 5,076 g. To get another
+      reference, reorder the factor, for example with fct_relevel().
+    verify: '{ b <- coef(lm(body_mass_g ~ species, penguins)); m <- mean(penguins$body_mass_g[penguins$species == "Gentoo"], na.rm = TRUE); isTRUE(all.equal(unname(b[1] + b[3]), m)) && round(m) == 5076 && all(round(b) == c(3701, 32, 1375)) }'
+  - id: p-interval-kind
+    skill: lm-new
+    ask: "For flippers of 200 mm the model predicts 4,156 g. One interval around it runs from 4,114 to 4,198 g, another from 3,380 to 4,933 g. Which one should contain the mass of one new penguin?"
+    options:
+      - {choice: "The wide one: single penguins vary around the line", correct: true}
+      - choice: "The narrow one: it is the 95% confidence interval"
+        misconception: confidence-interval-for-a-case
+        probe: "The narrow one is about the mean of all penguins with 200 mm flippers. Do single penguins vary more or less than their mean?"
+      - choice: "Both, since both are 95% intervals"
+        misconception: all-intervals-are-equal
+        probe: "Both have 95% in their name. 95% of what, in each case?"
+    right_followup: "Are you sure? Which of the two would shrink towards zero if you measured a million penguins?"
+    explain: >-
+      interval = "confidence" is about the line: where is the mean of all
+      such penguins? More data makes it narrower. interval = "prediction" is
+      about one new penguin, which adds its own distance from the line,
+      about 394 g here (glance() calls it sigma). No amount of data removes
+      that.
+    verify: '{ f <- lm(body_mass_g ~ flipper_length_mm, penguins); d <- tibble(flipper_length_mm = 200); all(round(predict(f, d, interval = "confidence")) == c(4156, 4114, 4198)) && all(round(predict(f, d, interval = "prediction")) == c(4156, 3380, 4933)) && round(glance(f)$sigma) == 394 }'

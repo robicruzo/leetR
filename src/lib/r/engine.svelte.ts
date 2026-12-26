@@ -75,6 +75,7 @@ export interface SnippetOptions {
 	random_call?: string; // … and the call that uses them
 	runs?: number;
 	conditions?: boolean; // also compare whether a call warns or gives messages
+	within?: number | string; // how far a random result may be off: 0.02, or "10%" of the expected number
 	condition_text?: boolean; // also compare the text of errors, warnings and messages
 }
 

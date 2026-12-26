@@ -125,7 +125,7 @@ after `ungroup()` (optionally ignoring row order); property tests on random
 tibbles (NAs, empty groups, odd factor levels); constraints via parse data.
 (The root app's `src/lib/r/grader.R` already does most of this.)
 
-**Visual vocabulary (8 kinds, reused everywhere).** Animations are driven by
+**Visual vocabulary (6 kinds, reused everywhere).** Animations are driven by
 real R output: the build runs the code, captures each intermediate table, and
 the engine moves tiles between states keyed by row id.
 
@@ -135,18 +135,20 @@ the engine moves tiles between states keyed by row id.
 | Key matcher | joins, duplicate keys, many-to-many |
 | Vector strip | vectorization, recycling, logical subsetting, NA propagation, `[` vs `[[` |
 | Pipeline stepper | long pipelines, where grouping persists |
-| Binding diagram (Advanced R style) | copy-on-modify, `<-` |
-| Environment frames | scoping, closures, function factories, `<<-` |
 | Layer stack | ggplot layers, aes vs constants, scales, facets |
 | Sampling machine | simulation, sampling distributions, bootstrap |
 
-Ninth: the **timeline ruler** for lubridate (Track 11). `ruler()` in
+Seventh: the **timeline ruler** for lubridate (Track 11). `ruler()` in
 `content/setup.R` puts named moments on one time axis (with a dashed line
 where the clocks change); the layer stack draws it step by step.
 
 ---
 
-## 4. Curriculum: 11 tracks, 57 modules
+## 4. Curriculum: 10 tracks, 52 modules
+
+Track 8 (R internals) was dropped on 2026-12-25: the author decided it isn't
+needed. Don't propose it again. The other tracks keep their numbers, so the
+list skips from 7 to 9.
 
 | # | Track | Modules | Needs | Readings |
 |---|---|---|---|---|
@@ -157,8 +159,7 @@ where the clocks change); the layer stack draws it step by step.
 | 5 | Real-world data types (**built**, one intro lubridate module) | import + cleaning (readr, janitor) · counts and proportions (marginal/joint/conditional) · stringr · regex · forcats · lubridate | 2 | r4ds 7, 14–17, primer 8–10 |
 | 6 | Visualization (**built**) | aes vs constants · geoms and stats · positions (counts vs proportions) · scales and coords · facets · labels/themes/annotations | 2 | r4ds 1, 9–11, MDSR 2–3, primer 4–5 |
 | 7 | Programming (**built**) | functions · conditionals · for loops + preallocation · map family · tidy eval `{{ }}` `.data` · errors/warnings/stopifnot | 2 | r4ds 25–26, MDSR 7, Adv R 8, primer 11 |
-| 8 | R internals | names/values, copy-on-modify · environments, scoping · closures, function factories · lazy evaluation · S3 | 7 | Adv R 2, 6–7, 10, 13 |
-| 9 | Statistics with R | d/p/q/r · simulation · bootstrap · lm() | 6, 7 | MDSR 9, 13, App. E, primer 11 |
+| 9 | Statistics with R (**built**) | d/p/q/r · simulation · bootstrap · lm() | 6, 7 | MDSR 9, 13, App. E, primer 11 |
 | 10 | Capstones | Berkeley admissions + Simpson's paradox · NYC flights investigation | 1–6 | primer 6–8, r4ds 19 |
 | 11 | Dates and times with lubridate (**built**) | parsing · components and rounding · periods vs durations · intervals · time zones | 5 | r4ds 17 |
 
@@ -176,7 +177,7 @@ https://mdsr-book.github.io/mdsr3e/, Advanced R 2e https://adv-r.hadley.nz/.
 - Rule: a package earns modules when it brings a new, misconception-rich idea;
   convenience functions appear inside challenges.
 - Estimated cost: ~200 YAML lines per module; janitor adds ~400 lines and
-  takes the curriculum from 57 to ~59 modules.
+  takes the curriculum from 52 to ~54 modules.
 
 ---
 
@@ -260,6 +261,15 @@ challenge with `fn:` asks for a function instead of a pipeline.
    a warning or message appears counts with `compare: {conditions: true}`.
 4. `NA` and `NA_real_` count as equal, and names on a table's column are
    ignored, because neither can be seen in the printed result.
+5. **Random results** (Track 9): `compare: {within: 0.05}`, or `"10%"` for a
+   share of the expected number, says how far a number may be off. Length,
+   names and types stay strict. Choose it by measuring, not by feel: run the
+   reference with ~100 other random streams (put `runif(k)` before it) and
+   keep the worst case near half of what is allowed, then check that typical
+   wrong answers still fail. A first guess of "1%" for the final problem
+   rejected a correct answer one time in four. If a wrong answer is too close
+   to tell apart, add a call that magnifies the difference, such as the width
+   of an interval instead of its ends.
 Run prints the visible calls with the learner's results, like a console.
 
 **selftest.R** fails the build unless: every solution passes against itself;
@@ -279,6 +289,7 @@ Totals:
 | 5, `content/05-real-data` | 6 | 24 | 48 | 12 | 27 | 1,272 |
 | 6, `content/06-visualization` | 6 | 23 | 48 | 12 | 32 plot steps | 1,339 |
 | 7, `content/07-programming` | 6 | 30 | 48 | 12 | 37 | 1,829 |
+| 9, `content/09-statistics` | 4 | 21 | 32 | 8 | 20 plot steps | 1,236 |
 | 11, `content/11-dates` | 5 | 23 | 40 | 10 | 24 + 6 ruler steps | 1,204 |
 
 ### Content format
@@ -391,10 +402,12 @@ Function challenges (type write, fix or constrained) add:
   runs: 20                          # optional
   errors: true                      # the reference is meant to stop on some call
   starter: |                        # optional for write; default: an empty function
+  compare: {within: "10%"}          # optional: tolerance for random results
 ```
 Every call must be unique (the results list is keyed by its text). A call
 that returns a ggplot gives the challenge its "Draw the expected plots"
-button. The page shows only the datasets that the calls name.
+button. The page shows the tables that the calls name (predict challenges:
+the code); build.R finds them, so `uses` isn't needed there.
 
 Datasets: `penguins_sample` and `stocks` (7-row quarterly prices with one
 explicit NA and one absent row, after r4ds 18.3) are defined in
@@ -414,7 +427,10 @@ by flight distance). Grading a join over all of flights takes about 1 s in webR.
 Track 11 uses lubridate's `lakers` (`date` is an integer such as 20081028),
 `flights`, `weather`, `airports`, `storms`, and from setup.R: `signups` (16
 hand-typed month/day/year dates, 5 of which don't parse) and `mixed_dates`
-(dates written three ways, for `parse_date_time()`). Predict challenges
+(dates written three ways, for `parse_date_time()`). Track 9 uses penguins and mpg. `sampling_machine()` in setup.R draws the
+sampling machine: population, latest sample, and the statistic of every
+sample so far, on one axis. `bootstrap = TRUE` resamples the given values.
+Predict challenges
 without their own `data` default to penguins; the app shows only the
 datasets a predict challenge's code names (`shownData()` in tracks.ts).
 
@@ -566,15 +582,17 @@ It runs under webR (`.build_args` set by check.mjs) or native R
    learner's function (`grade_calls`, section 5). Checked in the browser: right and typical
    wrong answers, errors and warnings, plots, the infinite-loop limit, and
    challenges from the older tracks.
-   Next: Tracks 8–10 (R internals, statistics, capstones), or the janitor
-   modules.
-9. ~~**Deploy to GitHub Pages.**~~ **Done 2026-11-24**: every push to main
+9. ~~**Track 9, statistics.**~~ **Written 2026-12-25**: 4 modules, 32
+   challenges, the sampling machine, broom, and a tolerance for random
+   results. Checked in the browser: every reference solution and all 20 plots.
+   Next: Track 10 (capstones), the last one, or the janitor modules.
+10. ~~**Deploy to GitHub Pages.**~~ **Done 2026-11-24**: every push to main
    builds and deploys (`.github/workflows/deploy.yml`) to
    https://robicruzo.github.io/leetR/. Tested locally first with
    `npm run serve:pages` (Pages-like server: sub-path, no COOP/COEP): the
    first visit reloads once, then the page is isolated via the service worker;
    grading and offline both work under /leetR/.
-10. Smaller follow-ups:
+11. Smaller follow-ups:
    - a review queue across all tracks;
    - lazy-loading ggplot2 at runtime (it is mounted at boot, though only `mpg` uses it so far).
 
@@ -679,6 +697,12 @@ It runs under webR (`.build_args` set by check.mjs) or native R
   `localhost:5173`. It is a different origin, so it has its own IndexedDB and
   the author's progress stays untouched. While the browser pane is hidden,
   animations pause: wait before judging a screenshot.
+- `broom::augment()` leaves a hidden `terms` attribute on its tibble, so the
+  same table built with `mutate()` counted as different. `normalize()` in
+  grader.R drops it.
+- Submit runs the learner's function and the reference on every call, within
+  30 s. For a simulation, count the repetitions over all calls and time the
+  slow but correct way too (e.g. `lm()` in a loop).
 - Prerendered pages can't read the query string in `load()`; read
   `location.search` in `onMount` (the `?review=` link). Link to the slash form
   (`.../c/<id>/?review=`) so the query never goes through a redirect.

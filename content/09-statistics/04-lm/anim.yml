@@ -1,0 +1,32 @@
+plots:
+  - code: |
+      ggplot(penguins, aes(bill_length_mm, bill_depth_mm)) +
+        geom_point(alpha = 0.6, na.rm = TRUE)
+    caption: "342 penguins: bill length and bill depth. Is there a pattern?"
+  - code: |
+      fit <- lm(bill_depth_mm ~ bill_length_mm, data = penguins)
+      ggplot(augment(fit), aes(bill_length_mm, bill_depth_mm)) +
+        geom_segment(aes(xend = bill_length_mm, yend = .fitted), colour = "#e08a3c", alpha = 0.5) +
+        geom_point(alpha = 0.6) +
+        geom_line(aes(y = .fitted), linewidth = 1, colour = "#3b6fb6")
+    caption: "lm() tries, in effect, every possible line. For each one, the orange segments are the residuals: observed minus fitted. It picks the line whose squared residuals have the smallest sum."
+    skill: lm-resid
+  - code: |
+      ggplot(penguins, aes(bill_length_mm, bill_depth_mm)) +
+        geom_point(alpha = 0.6, na.rm = TRUE) +
+        geom_smooth(method = "lm", formula = y ~ x, se = FALSE, na.rm = TRUE) +
+        annotate("label", x = 55, y = 14, label = "slope -0.085", size = 5)
+    caption: "The slope is -0.085: comparing two penguins, the one whose bill is 1 mm longer has, on average, a bill that is 0.085 mm less deep."
+    skill: lm-coef
+  - code: |
+      ggplot(penguins, aes(bill_length_mm, bill_depth_mm, colour = species)) +
+        geom_point(alpha = 0.6, na.rm = TRUE)
+    caption: "Now with the species. There are three clouds, and each one rises. The falling line came from where the clouds lie: Gentoo bills are long and not deep, Adelie bills short and deep."
+    skill: lm-adjust
+  - code: |
+      fit <- lm(bill_depth_mm ~ bill_length_mm + species, data = penguins)
+      ggplot(augment(fit), aes(bill_length_mm, bill_depth_mm, colour = species)) +
+        geom_point(alpha = 0.6) +
+        geom_line(aes(y = .fitted), linewidth = 1)
+    caption: "Add species to the model and the slope becomes +0.20. It now compares penguins of the same species. The three lines share that slope; the species coefficients shift them up or down. A sign that turns around like this is called Simpson's paradox."
+    skill: lm-group

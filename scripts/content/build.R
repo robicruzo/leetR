@@ -282,6 +282,16 @@ check_function <- function(ch, out, where) {
   }
   out
 }
+# The tables a piece of code names (mpg, starwars, …): from setup.R and the
+# packages, not R's own `datasets` (whose names, such as `cars`, are also
+# ordinary words).
+tables_in <- function(code) {
+  words <- unique(all.names(parse(text = code, keep.source = FALSE), functions = FALSE))
+  Filter(function(w) {
+    is.data.frame(get0(w, envir = globalenv())) && !exists(w, envir = as.environment("package:datasets"), inherits = FALSE) ||
+      w == "penguins"
+  }, words)
+}
 check_challenge <- function(ch, mod_id) {
   where <- paste0(mod_id, "/", ch$id)
   env <- new_env()
@@ -300,6 +310,15 @@ check_challenge <- function(ch, mod_id) {
     if (!is.null(v) && !all(vapply(v, is.character, logical(1)))) {
       problem(where, ": compare ", k, " must all be names; quote \"y\" (YAML reads it as TRUE)")
     }
+  }
+  # A predict or function challenge shows the tables its code or calls name.
+  if (ch$type == "predict" || !is.null(ch$fn)) {
+    out$uses <- AI(setdiff(union(unlist(ch$uses), tables_in(c(ch$code, unlist(ch$calls)))), out$data))
+  }
+  w <- ch$compare$within
+  if (!is.null(w)) {
+    if (is.null(ch$fn)) problem(where, ": compare within works only for function challenges")
+    if (!is.numeric(w) && !grepl("^[0-9.]+%$", w)) problem(where, ": compare within must be a number or a percentage such as \"10%\"")
   }
   if (!is.null(ch$fn)) return(check_function(ch, out, where))
   if (is.null(res)) return(out)

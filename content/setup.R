@@ -15,6 +15,7 @@ suppressPackageStartupMessages({
   library(readr)
   library(janitor)
   library(ggplot2)  # Track 6; also provides mpg
+  library(broom)    # Track 9: model results as tibbles
   # Attached after `datasets`, so `penguins` is palmerpenguins' version
   # (bill_length_mm, ...), not the one base R 4.5+ ships (bill_len, ...).
   library(palmerpenguins)
@@ -104,4 +105,55 @@ ruler <- function(..., change = NULL) {
   }
   if (length(missing)) p <- p + labs(caption = paste("Not on the ruler (NA):", paste(missing, collapse = ", ")))
   p
+}
+
+# Statistics with R (Track 9). The sampling machine: draw samples of size n
+# from x, compute a statistic of each, and watch the results pile up. Three
+# panels share one axis: where the values come from, the latest sample, and
+# the statistic of every sample so far. The same seed gives the same first
+# samples, so a step with more samples continues the step before it.
+#   sampling_machine(mass, n = 25, samples = 30)
+#   sampling_machine(s, samples = 30, bootstrap = TRUE)  # resample s itself
+sampling_machine <- function(x, n = length(x), samples = 1, stat = mean, bootstrap = FALSE,
+                             seed = 1, bins = 45, xlab = NULL) {
+  stat_name <- deparse(substitute(stat))
+  # Leave the random numbers of the code around it as they were.
+  old <- get0(".Random.seed", envir = globalenv(), inherits = FALSE)
+  on.exit(if (!is.null(old)) assign(".Random.seed", old, envir = globalenv()))
+  set.seed(seed)
+  x <- x[!is.na(x)]
+  draws <- lapply(seq_len(samples), function(i) sample(x, n, replace = TRUE))
+  stats <- vapply(draws, stat, numeric(1))
+  latest <- stats[samples]
+  # The latest sample as stacked dots: one dot per value drawn.
+  edges <- seq(min(x), max(x), length.out = bins + 1)
+  mids <- (edges[-1] + edges[-(bins + 1)]) / 2
+  bin <- mids[findInterval(draws[[samples]], edges, rightmost.closed = TRUE)]
+  number <- function(v) format(v, big.mark = ",", digits = 4)
+  panels <- c(
+    sprintf("%s: %s values, %s %s", if (bootstrap) "The one sample we have" else "The population",
+            number(length(x)), stat_name, number(stat(x))),
+    sprintf("%s %s: %d values drawn%s, %s %s", if (bootstrap) "Resample" else "Sample", number(samples),
+            n, if (bootstrap) " from it" else "", stat_name, number(latest)),
+    sprintf("The %s of %s so far%s", stat_name,
+            if (samples == 1) "every sample" else paste("all", number(samples), "samples"),
+            if (samples > 2) paste(": sd", number(sd(stats))) else "")
+  )
+  panel <- function(i) factor(panels[i], levels = panels)
+  dots <- tibble(value = bin, panel = panel(2)) |>
+    mutate(height = row_number(), .by = value)
+  breaks <- seq(min(x), max(x), length.out = 2 * bins + 1)
+  ggplot() +
+    geom_histogram(aes(value), tibble(value = x, panel = panel(1)), breaks = edges, fill = "grey70") +
+    geom_vline(aes(xintercept = value), tibble(value = stat(x), panel = panel(c(1, 3))),
+               colour = "grey35", linetype = "dashed") +
+    geom_point(aes(value, height), dots, size = 1.8, colour = "#3b6fb6") +
+    geom_histogram(aes(value), tibble(value = stats, panel = panel(3)), breaks = breaks, fill = "#e08a3c") +
+    geom_vline(aes(xintercept = value), tibble(value = latest, panel = panel(2)), colour = "#e08a3c", linewidth = 1) +
+    facet_wrap(~panel, ncol = 1, scales = "free_y") +
+    scale_y_continuous(NULL, breaks = NULL, expand = expansion(mult = c(0.02, 0.12))) +
+    labs(x = xlab) +
+    theme_minimal(base_size = 13) +
+    theme(panel.grid = element_blank(), strip.text = element_text(hjust = 0, face = "bold"),
+          axis.line.x = element_line(colour = "grey60"))
 }

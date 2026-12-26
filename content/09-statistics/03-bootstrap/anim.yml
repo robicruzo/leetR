@@ -1,0 +1,30 @@
+plots:
+  - code: |
+      set.seed(8)
+      s <- sample(na.omit(penguins$body_mass_g), 30)
+      sampling_machine(s, samples = 1, bootstrap = TRUE, xlab = "Body mass (g)")
+    caption: "Now the top panel is not the population. It is the only thing we have: one sample of 30 penguins. We draw 30 values from it with replacement, so some penguins come up more than once and others not at all."
+    skill: bt-resample
+  - code: |
+      set.seed(8)
+      s <- sample(na.omit(penguins$body_mass_g), 30)
+      sampling_machine(s, samples = 30, bootstrap = TRUE, xlab = "Body mass (g)")
+    caption: "Every resample is a little different, and so is its mean. No new penguins are weighed: every blue dot is one of the 30 values at the top."
+    skill: bt-resample
+  - code: |
+      set.seed(8)
+      s <- sample(na.omit(penguins$body_mass_g), 30)
+      sampling_machine(s, samples = 3000, bootstrap = TRUE, xlab = "Body mass (g)")
+    caption: "3,000 resamples. The results lie around 4,412 g, the mean of our sample, not around the true 4,202 g: the bootstrap can't know that. What it does tell us is the spread, about 157 g. The formula sd(s) / sqrt(30) gives 159 g."
+    skill: bt-se
+  - code: |
+      set.seed(8)
+      s <- sample(na.omit(penguins$body_mass_g), 30)
+      boot <- replicate(3000, mean(sample(s, replace = TRUE)))
+      ggplot(tibble(boot), aes(boot)) +
+        geom_histogram(bins = 45, fill = "#e08a3c") +
+        geom_vline(xintercept = quantile(boot, c(0.025, 0.975)), linewidth = 1) +
+        geom_vline(xintercept = mean(penguins$body_mass_g, na.rm = TRUE), linetype = "dashed") +
+        labs(x = "Mean of a resample (g)", y = NULL)
+    caption: "The two black lines cut off 2.5% on each side. Between them lie the middle 95% of the results: that is the confidence interval, from about 4,100 to 4,720 g. The dashed line, the true mean, is inside it. In practice you never get to see that line."
+    skill: bt-ci

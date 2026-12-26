@@ -1,0 +1,188 @@
+- id: bt-means
+  tier: warm-up
+  type: write
+  skill: bt-resample
+  prompt: >-
+    Write boot_means(x, reps), which draws reps bootstrap resamples of x and
+    returns their means as a numeric vector. x has no NAs.
+  hint: "One round is mean(sample(x, replace = TRUE)). Without a size, sample() draws as many values as x has."
+  fn: boot_means
+  calls:
+    - length(boot_means(mpg$hwy, 50))
+    - mean(boot_means(mpg$hwy, 2000))
+    - sd(boot_means(mpg$hwy, 2000))
+  more:
+    - 'range(boot_means(c(5, 5, 5), 10))'
+  compare: {within: "12%"}
+  solution: |
+    boot_means <- function(x, reps) {
+      replicate(reps, mean(sample(x, replace = TRUE)))
+    }
+
+- id: bt-max
+  tier: warm-up
+  type: predict
+  skill: bt-limits
+  prompt: "Can a bootstrap resample ever have a larger maximum than the sample itself?"
+  code: |
+    x <- mpg$hwy
+    boot_max <- replicate(1000, max(sample(x, replace = TRUE)))
+    any(boot_max > max(x))
+  options: ["FALSE", "TRUE"]
+  verify: 'result'
+  explain: "Every value in a resample comes from x, so its maximum is at most max(x). That is why the bootstrap works badly for a maximum: it can't imagine a car better than the best one it has seen."
+
+- id: bt-se-any
+  tier: core
+  type: write
+  skill: bt-se
+  prompt: >-
+    There is no simple formula for the standard error of a median. Write
+    boot_se(x, stat, reps = 2000), which estimates the standard error of any
+    statistic. stat is a function, such as median. Drop NAs from x first.
+  hint: "Inside replicate(), call stat(sample(x, replace = TRUE)). Then take the sd of the results."
+  fn: boot_se
+  calls:
+    - boot_se(penguins$body_mass_g, mean)
+    - boot_se(penguins$body_mass_g, median)
+  more:
+    - boot_se(mpg$cty, sd)
+    - boot_se(c(1, NA, 5, 9), mean)
+  compare: {within: "15%"}
+  solution: |
+    boot_se <- function(x, stat, reps = 2000) {
+      x <- x[!is.na(x)]
+      sd(replicate(reps, stat(sample(x, replace = TRUE))))
+    }
+
+- id: bt-ci
+  tier: core
+  type: write
+  skill: bt-ci
+  prompt: >-
+    Write boot_ci(x, level = 0.95, reps = 5000), a bootstrap confidence
+    interval for the mean of x: the middle level of the bootstrap means.
+    Return the lower and the upper end, as two numbers without names. x has
+    no NAs.
+  hint: "quantile(boot, c(0.025, 0.975)) for 95%. In general the lower cut is (1 - level) / 2. unname() drops the names that quantile() adds."
+  fn: boot_ci
+  calls:
+    - boot_ci(mpg$hwy)
+    - boot_ci(mpg$hwy, level = 0.5)
+  more:
+    - boot_ci(mpg$cty, level = 0.8)
+  compare: {within: 0.09}
+  solution: |
+    boot_ci <- function(x, level = 0.95, reps = 5000) {
+      boot <- replicate(reps, mean(sample(x, replace = TRUE)))
+      cut <- (1 - level) / 2
+      unname(quantile(boot, c(cut, 1 - cut)))
+    }
+
+- id: bt-fix-pairs
+  tier: core
+  type: fix
+  skill: bt-rows
+  prompt: >-
+    boot_cor(df, reps) should return reps bootstrap correlations between the
+    first two columns of df. For engine size and fuel economy they should
+    lie around -0.77, but they lie around 0. Fix it.
+  hint: "A car's displ and its hwy belong together. What happens to the pairs when each column is resampled on its own? Draw row numbers once, or use slice_sample(df, prop = 1, replace = TRUE)."
+  fn: boot_cor
+  calls:
+    - 'mean(boot_cor(mpg[c("displ", "hwy")], 1000))'
+    - 'sd(boot_cor(mpg[c("displ", "hwy")], 1000))'
+  more:
+    - 'mean(boot_cor(mpg[c("cty", "hwy")], 500))'
+    - 'length(boot_cor(mpg[c("cty", "hwy")], 20))'
+  compare: {within: "20%"}
+  starter: |
+    boot_cor <- function(df, reps) {
+      replicate(reps, {
+        x <- sample(df[[1]], replace = TRUE)
+        y <- sample(df[[2]], replace = TRUE)
+        cor(x, y)
+      })
+    }
+  solution: |
+    boot_cor <- function(df, reps) {
+      replicate(reps, {
+        i <- sample(nrow(df), replace = TRUE)
+        cor(df[[1]][i], df[[2]][i])
+      })
+    }
+
+- id: bt-shuffled
+  tier: stretch
+  type: predict
+  skill: bt-resample
+  prompt: "This \"bootstrap\" draws only 9 values from a sample of 36. Compared with the correct bootstrap standard error, what is se?"
+  code: |
+    set.seed(1)
+    x <- mpg$hwy[1:36]
+    right <- sd(replicate(4000, mean(sample(x, 36, replace = TRUE))))
+    se <- sd(replicate(4000, mean(sample(x, 9, replace = TRUE))))
+    round(se / right)
+  options: ["About twice as large", "About the same", "About half as large", "About four times as large"]
+  verify: 'if (result == 2) "About twice as large" else "other"'
+  explain: "A resample must be as large as the sample, because the standard error depends on the size. A quarter of the size gives sqrt(4) = 2 times the spread: this is the standard error for a study with 9 cars."
+
+- id: bt-permute
+  tier: stretch
+  type: write
+  skill: bt-resample
+  prompt: >-
+    Shuffling is useful too, for a different question: could a difference
+    between two groups be pure chance? Write perm_p(a, b, reps = 2000).
+    Put all values together, shuffle them, call the first length(a) values
+    group a and the rest group b, and compute the difference between the two
+    means. Repeat this. Return the share of shuffles whose difference is at
+    least as large as the real one, ignoring the sign. a and b have no NAs.
+  hint: "all <- c(a, b), and in each round s <- sample(all), without replacement. The two groups are s[seq_along(a)] and s[-seq_along(a)]. Compare abs() of the differences."
+  fn: perm_p
+  calls:
+    - perm_p(c(12, 15, 14, 19), c(11, 13, 16, 12))
+    - 'perm_p(mpg$hwy[mpg$drv == "f"], mpg$hwy[mpg$drv == "r"])'
+  more:
+    - perm_p(c(1, 2, 3), c(1, 2, 3))
+    - perm_p(c(1, 2, 3, 4), c(6, 7, 8, 9))
+  compare: {within: 0.05}
+  solution: |
+    perm_p <- function(a, b, reps = 2000) {
+      real <- abs(mean(a) - mean(b))
+      all <- c(a, b)
+      first <- seq_along(a)
+      shuffled <- replicate(reps, {
+        s <- sample(all)
+        abs(mean(s[first]) - mean(s[-first]))
+      })
+      mean(shuffled >= real - 1e-9)
+    }
+
+- id: bt-coverage
+  tier: brain-melter
+  type: write
+  skill: bt-ci
+  prompt: >-
+    Does a "95%" bootstrap interval really catch the truth 95% of the time?
+    Write coverage(draw, truth, reps = 300). draw is a function without
+    arguments that returns a new random sample, and truth is the true mean.
+    In each of reps rounds: call draw() once, make a 95% bootstrap interval
+    for the mean from 200 resamples, and note whether truth is inside.
+    Return the share of rounds where it is.
+  hint: "There are two loops, one inside the other. The inner one makes 200 bootstrap means of one sample, and quantile() turns them into an interval. The outer one repeats that for new samples and gives one TRUE or FALSE per round."
+  fn: coverage
+  calls:
+    - 'coverage(\() rnorm(40), truth = 0)'
+    - 'coverage(\() rexp(5), truth = 1)'
+  compare: {within: 0.09}
+  solution: |
+    coverage <- function(draw, truth, reps = 300) {
+      hit <- replicate(reps, {
+        s <- draw()
+        boot <- replicate(200, mean(sample(s, replace = TRUE)))
+        ends <- quantile(boot, c(0.025, 0.975))
+        ends[[1]] <= truth && truth <= ends[[2]]
+      })
+      mean(hit)
+    }

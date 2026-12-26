@@ -1,0 +1,127 @@
+id: statistics
+number: 9
+title: "Statistics with R: chance, samples and lines"
+summary: >-
+  Put R to work on uncertainty. Ask a distribution four different questions,
+  answer probability problems by simulation, measure with the bootstrap how
+  much one sample can tell you, and fit linear models whose coefficients you
+  can read and doubt.
+needs: [visualization, programming]
+modules: [01-distributions, 02-simulation, 03-bootstrap, 04-lm]
+
+# One question per module. A right answer sets that subskill to level 1; the
+# first module with a wrong answer is suggested as the starting point.
+diagnostic:
+  - id: d-letters
+    skill: ds-q
+    module: 01-distributions
+    ask: "Which call answers: \"which value is larger than 95% of a standard normal distribution?\""
+    options:
+      - {choice: "qnorm(0.95)", correct: true}
+      - {choice: "pnorm(0.95)", misconception: p-and-q-swapped}
+      - {choice: "dnorm(0.95)", misconception: density-is-probability}
+    verify: 'isTRUE(all.equal(pnorm(qnorm(0.95)), 0.95))'
+  - id: d-share
+    skill: sm-share
+    module: 02-simulation
+    ask: "wins is a logical vector with the results of 1,000 simulated games. What estimates the probability of winning?"
+    options:
+      - {choice: "mean(wins)", correct: true}
+      - {choice: "sum(wins)", misconception: count-is-probability}
+      - {choice: "sd(wins)", misconception: spread-is-probability}
+    verify: '{ wins <- c(TRUE, FALSE, TRUE, TRUE); mean(wins) == 0.75 }'
+  - id: d-resample
+    skill: bt-resample
+    module: 03-bootstrap
+    ask: "x is a sample of 50 values. Which line draws one bootstrap resample?"
+    options:
+      - {choice: "sample(x, 50, replace = TRUE)", correct: true}
+      - {choice: "sample(x, 50)", misconception: shuffle-is-resample}
+      - {choice: "sample(x, 25)", misconception: half-the-data}
+    verify: '{ set.seed(1); x <- 1:50; anyDuplicated(sample(x, 50, replace = TRUE)) > 0 && setequal(sample(x, 50), x) }'
+  - id: d-slope
+    skill: lm-coef
+    module: 04-lm
+    ask: "lm(hwy ~ displ, mpg) has a slope of -3.5. What does it say?"
+    options:
+      - {choice: "Cars with an engine 1 litre larger get 3.5 mpg less, on average", correct: true}
+      - {choice: "hwy and displ have a correlation of -3.5", misconception: slope-is-correlation}
+      - {choice: "Every car gets 3.5 mpg less than expected", misconception: slope-is-residual}
+    verify: 'round(coef(lm(hwy ~ displ, mpg))[["displ"]], 1) == -3.5'
+
+# The final assessment is meant for when every subskill reaches level 4.
+final:
+  questions:
+    - id: fin-two-sided
+      skill: ds-p
+      ask: "A test statistic z is 2.1. Which line gives the two-sided p-value, the share of a standard normal distribution at least that far from 0?"
+      options:
+        - {choice: "2 * (1 - pnorm(2.1))", correct: true}
+        - {choice: "1 - pnorm(2.1)", misconception: one-tail-only}
+        - {choice: "2 * dnorm(2.1)", misconception: density-is-probability}
+      explain: "\"That far from 0\" includes both tails: above 2.1 and below -2.1. They are equally large, so take one and double it: about 0.036."
+      verify: 'isTRUE(all.equal(2 * (1 - pnorm(2.1)), pnorm(-2.1) + 1 - pnorm(2.1))) && round(2 * (1 - pnorm(2.1)), 3) == 0.036'
+    - id: fin-n-vs-reps
+      skill: sm-error
+      ask: "means <- replicate(1000, mean(rnorm(50))). Which change makes sd(means) smaller?"
+      options:
+        - {choice: "rnorm(200) in place of rnorm(50)", correct: true}
+        - {choice: "10,000 repetitions in place of 1,000", misconception: repetitions-reduce-spread}
+        - {choice: "Another seed", misconception: seed-changes-spread}
+      explain: "The spread of a mean depends on how many values go into it: 1 / sqrt(50) is 0.14 and 1 / sqrt(200) is 0.07. More repetitions only measure that spread more precisely."
+      verify: '{ set.seed(1); s <- function(r, n) sd(replicate(r, mean(rnorm(n)))); a <- s(1000, 50); abs(s(1000, 200) - a / 2) < 0.01 && abs(s(10000, 50) - a) < 0.01 }'
+    - id: fin-ci-meaning
+      skill: bt-ci
+      ask: "boot holds 5,000 bootstrap medians. Which line gives a 90% confidence interval?"
+      options:
+        - {choice: "quantile(boot, c(0.05, 0.95))", correct: true}
+        - {choice: "quantile(boot, c(0.1, 0.9))", misconception: whole-remainder-per-tail}
+        - {choice: "range(boot)", misconception: interval-is-the-range}
+      explain: "10% has to stay outside, half of it on each side: 5% below and 5% above. c(0.1, 0.9) would give an 80% interval."
+      verify: '{ boot <- 1:1000; q <- quantile(boot, c(0.05, 0.95)); mean(boot >= q[[1]] & boot <= q[[2]]) == 0.9 }'
+    - id: fin-r2-noise
+      skill: lm-broom
+      ask: "You add a column of pure random numbers to a linear model as a second predictor. What happens to r.squared in glance()?"
+      options:
+        - {choice: "It goes up a little", correct: true}
+        - {choice: "It stays the same", misconception: noise-adds-nothing}
+        - {choice: "It goes down", misconception: noise-hurts-r-squared}
+      explain: "With one more column, the least-squares fit can only get closer to the points, and random numbers always match a little by chance. So a higher R² doesn't prove that a variable belongs in the model. adj.r.squared charges for each extra variable."
+      verify: '{ set.seed(1); r <- glance(lm(hwy ~ displ, mpg))$r.squared; all(replicate(20, glance(lm(hwy ~ displ + rnorm(234), mpg))$r.squared) > r) }'
+  integrative:
+    id: fin-boot-slope
+    fn: boot_slope
+    prompt: >-
+      Write boot_slope(df, x, y, reps = 1500), a 95% bootstrap confidence
+      interval for the slope of a line. x and y are columns of df, typed
+      without quotes. Drop the rows where x or y is missing. Then resample
+      whole rows reps times and compute the slope of y on x each time. Return
+      a one-row tibble with the columns slope (from the original data), lower
+      and upper (the ends of the middle 95%).
+    hint: >-
+      Take the two columns out first: d <- df |> select(x = {{ x }}, y = {{ y }})
+      |> drop_na(). A slope is cov(x, y) / var(x), which is much faster than
+      lm() inside a loop. Draw row numbers with sample(nrow(d), replace =
+      TRUE), and use the same ones for x and y.
+    calls:
+      - boot_slope(penguins, flipper_length_mm, body_mass_g)
+      - boot_slope(mpg, displ, hwy)
+    # The width tells a 95% interval from a 90% one (16% narrower); the ends
+    # alone don't, with the tolerance that random results need.
+    more:
+      - with(boot_slope(mpg, displ, hwy), upper - lower)
+      - with(boot_slope(penguins, flipper_length_mm, body_mass_g), upper - lower)
+    compare: {within: "13%"}
+    solution: |
+      boot_slope <- function(df, x, y, reps = 1500) {
+        d <- df |>
+          select(x = {{ x }}, y = {{ y }}) |>
+          drop_na()
+        slope <- function(i) cov(d$x[i], d$y[i]) / var(d$x[i])
+        boot <- replicate(reps, slope(sample(nrow(d), replace = TRUE)))
+        tibble(
+          slope = slope(seq_len(nrow(d))),
+          lower = quantile(boot, 0.025, names = FALSE),
+          upper = quantile(boot, 0.975, names = FALSE)
+        )
+      }

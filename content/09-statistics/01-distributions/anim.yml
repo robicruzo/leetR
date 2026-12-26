@@ -1,0 +1,51 @@
+plots:
+  - code: |
+      ggplot(tibble(score = c(65, 135)), aes(score)) +
+        geom_function(fun = dnorm, args = list(mean = 100, sd = 10), linewidth = 1) +
+        geom_vline(xintercept = 110, linetype = "dashed") +
+        labs(y = "dnorm(score, 100, 10)")
+    caption: "The normal curve with mean 100 and sd 10. dnorm() gives its height. At 110, the dashed line, the height is 0.024. A height alone is not a probability."
+    skill: ds-d
+  - code: |
+      ggplot(tibble(score = c(65, 135)), aes(score)) +
+        stat_function(fun = dnorm, args = list(mean = 100, sd = 10), geom = "area",
+                      xlim = c(65, 110), fill = "#3b6fb6", alpha = 0.6) +
+        geom_function(fun = dnorm, args = list(mean = 100, sd = 10), linewidth = 1) +
+        annotate("text", x = 98, y = 0.015, label = "pnorm(110, 100, 10)\n= 0.84", size = 5) +
+        labs(y = "density")
+    caption: "pnorm() gives an area: everything at or below 110. The whole area under the curve is 1, so 0.84 means that 84% of the scores are 110 or lower."
+    skill: ds-p
+  - code: |
+      ggplot(tibble(score = c(65, 135)), aes(score)) +
+        stat_function(fun = dnorm, args = list(mean = 100, sd = 10), geom = "area",
+                      xlim = c(110, 135), fill = "#e08a3c", alpha = 0.7) +
+        geom_function(fun = dnorm, args = list(mean = 100, sd = 10), linewidth = 1) +
+        annotate("text", x = 125, y = 0.026, label = "1 - pnorm(110, 100, 10)\n= 0.16", size = 5) +
+        labs(y = "density")
+    caption: "The share above 110 is what is left: 1 - 0.84 = 0.16. pnorm(110, 100, 10, lower.tail = FALSE) gives the same."
+    skill: ds-p
+  - code: |
+      ggplot(tibble(score = c(65, 135)), aes(score)) +
+        stat_function(fun = dnorm, args = list(mean = 100, sd = 10), geom = "area",
+                      xlim = c(65, qnorm(0.9, 100, 10)), fill = "#3b6fb6", alpha = 0.6) +
+        geom_function(fun = dnorm, args = list(mean = 100, sd = 10), linewidth = 1) +
+        geom_vline(xintercept = qnorm(0.9, 100, 10), linetype = "dashed") +
+        annotate("text", x = 98, y = 0.015, label = "area 0.9", size = 5) +
+        annotate("text", x = 124, y = 0.03, label = "qnorm(0.9, 100, 10)\n= 112.8", size = 5) +
+        labs(y = "density")
+    caption: "qnorm() asks the question backwards. You give the area, 0.9, and it returns the value that has this area to its left: 112.8. A score of 112.8 beats 90% of the others."
+    skill: ds-q
+  - code: |
+      set.seed(1)
+      ggplot(tibble(score = rnorm(500, mean = 100, sd = 10)), aes(score)) +
+        geom_histogram(aes(y = after_stat(density)), binwidth = 3, fill = "grey70", colour = "white") +
+        geom_function(fun = dnorm, args = list(mean = 100, sd = 10), linewidth = 1)
+    caption: "rnorm(500, 100, 10) draws 500 random scores. Their histogram follows the curve, but not exactly. Real samples look like this too."
+  - code: |
+      ggplot(tibble(heads = 0:10, p = dbinom(0:10, size = 10, prob = 0.5)), aes(heads, p, fill = heads >= 7)) +
+        geom_col(width = 0.7) +
+        scale_x_continuous(breaks = 0:10) +
+        scale_fill_manual(values = c("grey70", "#e08a3c")) +
+        labs(y = "dbinom(heads, 10, 0.5)", fill = "at least 7")
+    caption: "Counts are different: heads in 10 tosses can only be 0, 1, …, 10. Here each height is a real probability, and all 11 add up to 1. \"At least 7\" is the four orange bars, 0.17 together."
+    skill: ds-count

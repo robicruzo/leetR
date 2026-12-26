@@ -1,0 +1,172 @@
+- id: sm-roll
+  tier: warm-up
+  type: write
+  skill: sm-sample
+  prompt: "Write roll(n), which returns n rolls of a fair six-sided die."
+  hint: "sample(1:6, …). A die can show the same number twice, so it needs replace = TRUE."
+  fn: roll
+  calls:
+    - length(roll(10))
+    - range(roll(1000))
+    - mean(roll(100000))
+  more:
+    - mean(roll(100000) == 6)
+    - all(roll(500) %in% 1:6)
+    - length(roll(1))
+  compare: {within: 0.04}
+  solution: |
+    roll <- function(n) {
+      sample(1:6, n, replace = TRUE)
+    }
+
+- id: sm-same-seed
+  tier: warm-up
+  type: predict
+  skill: sm-seed
+  prompt: "The seed is set twice, to the same number. What does the last line return?"
+  code: |
+    set.seed(42)
+    a <- rnorm(3)
+    set.seed(42)
+    b <- rnorm(3)
+    identical(a, b)
+  options: ["TRUE", "FALSE"]
+  verify: 'result'
+  explain: "The same seed puts the generator back into the same state, so the next three numbers are exactly the same."
+
+- id: sm-any-six
+  tier: core
+  type: constrained
+  skill: sm-share
+  prompt: >-
+    Write p_any_six(k, reps = 10000), which estimates by simulation the
+    probability of at least one six in k rolls of a die. Use sample().
+  hint: "One run: any(sample(1:6, k, replace = TRUE) == 6), which is TRUE or FALSE. Repeat it with replicate(reps, …) and take the mean."
+  fn: p_any_six
+  calls:
+    - p_any_six(1)
+    - p_any_six(4)
+  more:
+    - p_any_six(12)
+    - p_any_six(2, reps = 20000)
+  compare: {within: 0.03}
+  require: ["sample"]
+  solution: |
+    p_any_six <- function(k, reps = 10000) {
+      mean(replicate(reps, any(sample(1:6, k, replace = TRUE) == 6)))
+    }
+
+- id: sm-fix-birthday
+  tier: core
+  type: fix
+  skill: sm-sample
+  prompt: >-
+    p_birthday(n) should estimate the probability that at least two of n
+    people have the same birthday (out of 365 days). It always returns 0.
+    Fix it.
+  hint: "Can the same day be drawn twice here?"
+  fn: p_birthday
+  calls:
+    - p_birthday(23)
+    - p_birthday(50)
+  more:
+    - p_birthday(2)
+    - p_birthday(35)
+  compare: {within: 0.05}
+  starter: |
+    p_birthday <- function(n, reps = 4000) {
+      mean(replicate(reps, any(duplicated(sample(365, n)))))
+    }
+  solution: |
+    p_birthday <- function(n, reps = 4000) {
+      mean(replicate(reps, any(duplicated(sample(365, n, replace = TRUE)))))
+    }
+
+- id: sm-se
+  tier: core
+  type: write
+  skill: sm-error
+  prompt: >-
+    Write se_by_sim(x, n, reps = 4000), which finds the standard error of a
+    mean by simulation: draw n values from x with replacement and take their
+    mean, reps times. Return the standard deviation of those means.
+  hint: "means <- replicate(reps, mean(sample(x, n, replace = TRUE))), and then sd(means)."
+  fn: se_by_sim
+  calls:
+    - se_by_sim(mpg$hwy, n = 10)
+    - se_by_sim(mpg$hwy, n = 40)
+  more:
+    - se_by_sim(mpg$cty, n = 100)
+    - se_by_sim(mpg$cty, n = 1)
+  compare: {within: "8%"}
+  solution: |
+    se_by_sim <- function(x, n, reps = 4000) {
+      sd(replicate(reps, mean(sample(x, n, replace = TRUE))))
+    }
+
+- id: sm-sample-trap
+  tier: stretch
+  type: predict
+  skill: sm-sample
+  prompt: "A filter left only one value in x. How many values does sample(x) return?"
+  code: |
+    x <- c(3, 7, 12)
+    x <- x[x > 5 & x < 10]
+    length(sample(x))
+  options: ["7", "1", "0"]
+  verify: 'result'
+  explain: "x is just 7, and sample() treats a single number n as 1:n. So sample(7) shuffles the numbers 1 to 7. It's a well-known trap in code where the length of x can change. x[sample(length(x))] is safe."
+
+- id: sm-monty
+  tier: stretch
+  type: write
+  skill: sm-recipe
+  prompt: >-
+    A car is behind one of three doors. You pick a door. The host, who knows
+    where the car is, opens another door that has no car. You may now switch
+    to the last closed door. Write monty(switch, reps = 5000), which
+    simulates the game and returns the share of games won: with switch =
+    TRUE you always switch, with FALSE you always stay.
+  hint: "In one game: car <- sample(3, 1) and pick <- sample(3, 1). If you stay, you win when pick == car. If you switch, when do you win? The host has removed the only other wrong door."
+  fn: monty
+  calls:
+    - monty(switch = TRUE)
+    - monty(switch = FALSE)
+  more:
+    - monty(TRUE, reps = 10000)
+  compare: {within: 0.05}
+  solution: |
+    monty <- function(switch, reps = 5000) {
+      car <- sample(3, reps, replace = TRUE)
+      pick <- sample(3, reps, replace = TRUE)
+      if (switch) mean(pick != car) else mean(pick == car)
+    }
+
+- id: sm-power
+  tier: brain-melter
+  type: write
+  skill: sm-recipe
+  prompt: >-
+    You plan an experiment with two groups of n people. If the true
+    difference between the group means is diff, how often will a t-test find
+    it? That share is the power. Write power_by_sim(n, diff, reps = 1000):
+    in each run, draw one group with rnorm(n) and the other with
+    rnorm(n, mean = diff), run t.test() on them, and note whether the
+    p-value is below 0.05. Return the share of runs where it is.
+  hint: "t.test(a, b)$p.value takes the p-value out of the result. Write one run as a TRUE or FALSE, then replicate() and mean()."
+  fn: power_by_sim
+  calls:
+    - power_by_sim(20, diff = 0.8)
+    - power_by_sim(20, diff = 0)
+  more:
+    - power_by_sim(50, diff = 0.8)
+  compare: {within: 0.09}
+  solution: |
+    power_by_sim <- function(n, diff, reps = 1000) {
+      found <- replicate(reps, {
+        a <- rnorm(n)
+        b <- rnorm(n, mean = diff)
+        t.test(a, b)$p.value < 0.05
+      })
+      mean(found)
+    }

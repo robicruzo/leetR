@@ -251,6 +251,7 @@
 					Define a function called <code>{ch.fn}</code>. Run tries it on these calls; Submit compares it with the
 					reference on them and on {ch.random ? 'other calls with random inputs' : 'other calls'}, so it has to work in
 					general.
+					{#if ch.compare?.within}Your random numbers may differ from the reference's: a result may be off by up to {ch.compare.within}.{/if}
 				</p>
 				{:else}
 				<p class="small">

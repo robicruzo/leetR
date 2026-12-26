@@ -79,6 +79,7 @@ export interface TrackChallenge {
 		theme?: string[];
 		conditions?: boolean;
 		condition_text?: boolean;
+		within?: number | string;
 	} | null;
 	robust: boolean | null;
 	uses?: string[] | null; // other datasets the challenge needs (joins)
@@ -178,7 +179,8 @@ export function snippetOptions(ch: TrackChallenge): SnippetOptions {
 		random_call: ch.random_call ?? undefined,
 		runs: ch.runs ?? undefined,
 		conditions: ch.compare?.conditions ?? undefined,
-		condition_text: ch.compare?.condition_text ?? undefined
+		condition_text: ch.compare?.condition_text ?? undefined,
+		within: ch.compare?.within ?? undefined
 	};
 }
 

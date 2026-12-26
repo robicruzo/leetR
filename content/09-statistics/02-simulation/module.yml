@@ -1,0 +1,78 @@
+id: 02-simulation
+title: "Simulation: answer a question by repeating it"
+key_idea: >-
+  If you can write code that plays out a random event once, you can estimate
+  its probability: repeat it many times and count. The share of TRUEs is
+  the answer. replicate(reps, …) does the repeating. The answer is never
+  exact, and the error shrinks slowly: four times as many repetitions only
+  halve it. The same rule holds for real samples, which is why the mean of
+  n values varies by sd / sqrt(n).
+subskills:
+  - {id: sm-recipe, name: "Write one run, then repeat it with replicate()"}
+  - {id: sm-share, name: "A probability is the share of TRUEs"}
+  - {id: sm-sample, name: "sample(): replace = TRUE for dice, FALSE for cards"}
+  - {id: sm-seed, name: "set.seed() makes random results repeatable"}
+  - {id: sm-error, name: "Errors shrink with the square root of n"}
+readings:
+  - {label: "MDSR 13, Simulation", url: "https://mdsr-book.github.io/mdsr3e/13-simulation.html"}
+  - {label: "MDSR 9, Statistical foundations", url: "https://mdsr-book.github.io/mdsr3e/09-foundations.html"}
+  - {label: "STAT 7500 primer ch. 11 (statistical programming)", url: ""}
+
+predict:
+  skill: sm-error
+  code: |
+    mass <- na.omit(penguins$body_mass_g)
+    set.seed(1)
+    means <- replicate(2000, mean(sample(mass, 25, replace = TRUE)))
+    sd(means)
+  ask: "The penguins' body mass has a standard deviation of 802 g. We draw 25 penguins and take their mean, 2,000 times. What is the standard deviation of those 2,000 means, roughly?"
+  options:
+    - {choice: "160 g", correct: true}
+    - choice: "802 g"
+      misconception: means-vary-like-values
+      probe: "One penguin can weigh 6,000 g. How likely is it that 25 random penguins weigh 6,000 g on average?"
+    - choice: "32 g"
+      misconception: error-shrinks-with-n
+      probe: "32 is 802 / 25. Does the spread of a mean shrink with n, or more slowly?"
+    - choice: "18 g"
+      misconception: repetitions-reduce-spread
+      probe: "18 is 802 / sqrt(2000). The 2,000 says how many means we have. How many penguins are in each mean?"
+  verify: 'abs(result - 160) < 5'
+
+probes:
+  - id: p-seed-twice
+    skill: sm-seed
+    ask: "set.seed(1); a <- runif(1); b <- runif(1). Are a and b equal?"
+    options:
+      - {choice: "No, but you get the same a and the same b each time you run all three lines", correct: true}
+      - choice: "Yes, because the seed is 1 for both"
+        misconception: seed-fixes-every-draw
+        probe: "set.seed() picks a starting point in a long list of numbers. Does runif() read from the start again each time, or go on from where it was?"
+      - choice: "No, and they change each time you run the three lines"
+        misconception: seed-does-nothing
+        probe: "Then what would set.seed() be for?"
+    right_followup: "Are you sure? Where would you put set.seed(1) to make a and b equal?"
+    explain: >-
+      R's random numbers come from a fixed rule that computes each one from
+      the state left by the last. set.seed() sets that state. Each draw then
+      moves it on, so a and b differ, but the whole sequence is the same in
+      every run. Set the seed once, at the top of a script.
+    verify: '{ set.seed(1); a <- runif(1); b <- runif(1); set.seed(1); a2 <- runif(1); b2 <- runif(1); a != b && a == a2 && b == b2 }'
+  - id: p-half-error
+    skill: sm-error
+    ask: "A simulation with 1,000 repetitions is off by about 0.016. You want about 0.008. How many repetitions do you need?"
+    options:
+      - {choice: "4,000", correct: true}
+      - choice: "2,000"
+        misconception: error-shrinks-with-n
+        probe: "The error goes down with the square root of the number of repetitions. What is sqrt(2)? Is that enough to halve it?"
+      - choice: "1,000,000"
+        misconception: square-everything
+        probe: "To halve the error, sqrt(n) has to double. By how much does n have to grow for that?"
+    right_followup: "Are you sure? And for one more correct decimal, an error ten times smaller?"
+    explain: >-
+      The typical error of an estimated share p is sqrt(p * (1 - p) / n). For
+      p = 0.5 and n = 1,000 that is 0.016. n sits under a square root, so
+      halving the error takes four times as many repetitions, and one more
+      correct decimal takes a hundred times as many.
+    verify: '{ e <- function(n) sqrt(0.25 / n); round(e(1000), 3) == 0.016 && isTRUE(all.equal(e(4000), e(1000) / 2)) && isTRUE(all.equal(e(1e5), e(1000) / 10)) }'

@@ -1,0 +1,78 @@
+id: 01-distributions
+title: "d, p, q, r: four questions about one distribution"
+key_idea: >-
+  A distribution says which values are likely. R has four functions for
+  each one, and the first letter is the question. p: what share lies at or
+  below this value? q: below which value does this share lie? r: give me
+  random values. d: how high is the curve here? For counts, that height is
+  a probability. For measurements it isn't: only an area under the curve
+  is. The rest of the name is the distribution: norm, binom, unif, t, …
+subskills:
+  - {id: ds-p, name: "p gives the share at or below a value"}
+  - {id: ds-q, name: "q goes the other way: from a share to a value"}
+  - {id: ds-d, name: "d is a height for measurements, a probability for counts"}
+  - {id: ds-count, name: "With counts, \"at least k\" means 1 - p(k - 1)"}
+  - {id: ds-apply, name: "Use a distribution on real data"}
+readings:
+  - {label: "An Introduction to R 8, Probability distributions", url: "https://rstudio.github.io/r-manuals/r-intro/Probability-distributions.html"}
+  - {label: "MDSR 9, Statistical foundations", url: "https://mdsr-book.github.io/mdsr3e/09-foundations.html"}
+  - {label: "STAT 7500 primer ch. 11 (statistical programming)", url: ""}
+
+predict:
+  skill: ds-p
+  code: |
+    pnorm(110, mean = 100, sd = 10)
+  ask: "Test scores follow a normal distribution with mean 100 and standard deviation 10. What does this line return, roughly?"
+  options:
+    - {choice: "0.84", correct: true}
+    - choice: "0.16"
+      misconception: p-is-the-upper-tail
+      probe: "110 is above the mean, so more than half of the scores lie below it. Does pnorm() count those below or those above?"
+    - choice: "0.02"
+      misconception: p-is-the-height
+      probe: "0.02 is the height of the curve at 110. Which of the four letters gives a height?"
+    - choice: "0.68"
+      misconception: p-is-within-one-sd
+      probe: "0.68 is the share within one standard deviation on both sides. Where does pnorm() start counting?"
+  verify: 'format(round(result, 2))'
+
+probes:
+  - id: p-density
+    skill: ds-d
+    ask: "dnorm(0, mean = 0, sd = 0.1) returns 3.99. What does that number tell you?"
+    options:
+      - {choice: "How high the curve is at 0, which can be above 1", correct: true}
+      - choice: "The probability of getting exactly 0"
+        misconception: density-is-probability
+        probe: "Can a probability be 3.99?"
+      - choice: "Something went wrong: it can't be above 1"
+        misconception: density-below-one
+        probe: "The whole area under the curve must be 1. If nearly all of it fits between -0.3 and 0.3, how high does the curve have to be?"
+    right_followup: "Are you sure? Then what is the probability of getting exactly 0?"
+    explain: >-
+      For a measurement, probability is an area: height times width. This
+      curve is narrow, so it must be tall for the area to be 1. The
+      probability of exactly 0 is an area of width zero, so it is 0. Ask for
+      a range instead: pnorm(0.1, 0, 0.1) - pnorm(-0.1, 0, 0.1) is 0.68.
+    verify: 'dnorm(0, 0, 0.1) > 1 && round(pnorm(0.1, 0, 0.1) - pnorm(-0.1, 0, 0.1), 2) == 0.68'
+  - id: p-at-least
+    skill: ds-count
+    ask: "You toss a fair coin 10 times. Which line gives the probability of at least 7 heads?"
+    options:
+      - {choice: "1 - pbinom(6, 10, 0.5)", correct: true}
+      - choice: "1 - pbinom(7, 10, 0.5)"
+        misconception: at-least-k-uses-k
+        probe: "pbinom(7, …) is the probability of 7 heads or fewer. If you take that away, is 7 still included?"
+      - choice: "pbinom(7, 10, 0.5)"
+        misconception: p-is-the-upper-tail
+        probe: "Which counts does pbinom(7, …) add up: 0 to 7, or 7 to 10?"
+      - choice: "dbinom(7, 10, 0.5)"
+        misconception: d-is-cumulative
+        probe: "dbinom(7, …) is the probability of exactly 7. What about 8, 9 and 10?"
+    right_followup: "Are you sure? Would the same care be needed for pnorm()?"
+    explain: >-
+      pbinom(k, …) includes k itself. "At least 7" is everything except 0 to
+      6, so take away pbinom(6, …). The answer is 0.17; with 7 in place of 6
+      it would be 0.05. For a normal distribution one single value has
+      probability 0, so there the question doesn't arise.
+    verify: 'isTRUE(all.equal(1 - pbinom(6, 10, 0.5), sum(dbinom(7:10, 10, 0.5)))) && round(1 - pbinom(6, 10, 0.5), 2) == 0.17 && round(1 - pbinom(7, 10, 0.5), 2) == 0.05'

@@ -393,6 +393,7 @@ local(envir = .leetr, {
   normalize <- function(x) {
     if (is.data.frame(x)) {
       x <- tibble::as_tibble(dplyr::ungroup(x))
+      attr(x, "terms") <- NULL # left by broom::augment() and model.frame()
       # A column can carry names (map_dbl() over a named list), which a printed
       # table doesn't show. Don't mark an answer wrong for them.
       for (i in seq_along(x)) if (!is.data.frame(x[[i]]) && !is.null(names(x[[i]]))) x[[i]] <- unname(x[[i]])
@@ -622,6 +623,27 @@ local(envir = .leetr, {
     out
   }
 
+  # Random results (Track 9): two correct simulations rarely agree exactly, so
+  # a challenge can set `compare: {within: 0.02}`, or "10%" for a share of the
+  # expected number. Numbers that close become the expected ones; everything
+  # else (length, names, types, other columns) is still compared strictly.
+  allowed_gap <- function(within, want) {
+    if (is.character(within)) as.numeric(sub("%$", "", within)) / 100 * abs(want) else within
+  }
+  forgive_noise <- function(got, want, within) {
+    if (is.null(within)) return(got)
+    if (is.data.frame(got) && is.data.frame(want)) {
+      if (nrow(got) != nrow(want)) return(got)
+      for (col in intersect(names(got), names(want))) got[[col]] <- forgive_noise(got[[col]], want[[col]], within)
+      return(got)
+    }
+    if (is.numeric(got) && is.numeric(want) && length(got) == length(want)) {
+      close <- which(abs(got - want) <= allowed_gap(within, want))
+      got[close] <- want[close]
+    }
+    got
+  }
+
   print_value <- function(x) {
     if (inherits(x, "ggplot")) return("(a plot)")
     if (is.data.frame(x)) x <- normalize(x)
@@ -665,7 +687,12 @@ local(envir = .leetr, {
     }
     if (inherits(want$value, "ggplot")) return(compare_plots(got$value, want$value, opts))
     want_value <- normalize(want$value)
-    compare_values(match_na_type(normalize(got$value), want_value), want_value, cmp_opts)
+    got_value <- forgive_noise(match_na_type(normalize(got$value), want_value), want_value, opts$within)
+    out <- compare_values(got_value, want_value, cmp_opts)
+    if (nzchar(out) && !is.null(opts$within)) {
+      out <- paste0(out, "\n\n(A random result may be off by up to ", opts$within, ".)")
+    }
+    out
   }
 
   # opts: fn (the function's name), calls (shown to the learner), more (extra

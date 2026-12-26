@@ -36,7 +36,8 @@ opts_of <- function(ch) list(
   labels = unlist(ch$compare$labels), theme = unlist(ch$compare$theme),
   fn = ch$fn, calls = unlist(ch$calls), more = unlist(ch$more),
   random = ch$random, random_call = ch$random_call, runs = ch$runs,
-  conditions = isTRUE(ch$compare$conditions), condition_text = isTRUE(ch$compare$condition_text)
+  conditions = isTRUE(ch$compare$conditions), condition_text = isTRUE(ch$compare$condition_text),
+  within = ch$compare$within
 )
 `%||%` <- function(x, y) if (is.null(x)) y else x
 grade <- function(code, ch) tryCatch(

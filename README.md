@@ -4,7 +4,7 @@ LeetCode-style R challenges graded by real R in the browser ([webR](https://docs
 
 It has two kinds of content:
 
-- **Tracks** (`content/`): lessons built on a Socratic loop, Predict → Watch → Probe → Do → Review. Each module has a prediction question, a table-morph animation built from real R output, misconception probes, and 8 challenges graded by R. Eight tracks are written, 368 challenges in all: 1 *R foundations*, 2 *One-table wrangling*, 3 *Tidy data and reshaping*, 4 *Joins* (on nycflights13), 5 *Real-world data* (readr, janitor, stringr, regex, forcats, lubridate), 6 *Visualization* (ggplot2: plots are graded on what ggplot computes, not on pixels), 7 *Programming* (functions, conditionals, loops, `map()`, tidy evaluation, errors: you write functions, and R calls them) and 11 *Dates and times* (lubridate: parsing, rounding, periods vs durations, intervals, time zones, with a timeline ruler drawn by R). Skill levels and spaced review are kept in IndexedDB.
+- **Tracks** (`content/`): lessons built on a Socratic loop, Predict → Watch → Probe → Do → Review. Each module has a prediction question, a table-morph animation built from real R output, misconception probes, and 8 challenges graded by R. Nine tracks are written, 400 challenges in all: 1 *R foundations*, 2 *One-table wrangling*, 3 *Tidy data and reshaping*, 4 *Joins* (on nycflights13), 5 *Real-world data* (readr, janitor, stringr, regex, forcats, lubridate), 6 *Visualization* (ggplot2: plots are graded on what ggplot computes, not on pixels), 7 *Programming* (functions, conditionals, loops, `map()`, tidy evaluation, errors: you write functions, and R calls them), 9 *Statistics* (distributions, simulation, the bootstrap, `lm()` with broom) and 11 *Dates and times* (lubridate: parsing, rounding, periods vs durations, intervals, time zones, with a timeline ruler drawn by R). Skill levels and spaced review are kept in IndexedDB.
 - **Practice challenges** (`src/challenges/`): write a function. It is graded against hidden cases and property tests on random inputs.
 
 ## Running it
@@ -12,7 +12,7 @@ It has two kinds of content:
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm run build      # static site in build/ (~93 MB, nearly all of it R)
+npm run build      # static site in build/ (~96 MB, nearly all of it R)
 npm run preview
 ```
 
@@ -76,7 +76,7 @@ A track challenge is a pipeline whose last value is the answer, run on a named d
 2. compares your result with the reference after `ungroup()`. If the challenge sets `compare: {ignore_row_order: true}`, row order is ignored.
 3. runs both again on a seeded half of the dataset, so an answer typed in by hand fails. A challenge can opt out with `robust: false`.
 
-If the challenge asks for a function instead (most of Track 7), the grader calls your function and the reference with the same inputs: the calls shown in the prompt, a few more, and often random ones. It compares the values, and where the lesson is about them, the errors and warnings too.
+If the challenge asks for a function instead (most of Track 7), the grader calls your function and the reference with the same inputs: the calls shown in the prompt, a few more, and often random ones. It compares the values, and where the lesson is about them, the errors and warnings too. Where a challenge is about random numbers, results may be off by a set amount (`compare: {within: …}`).
 
 The content check runs the same grader on every challenge at build time.
 
@@ -130,6 +130,6 @@ On each case the grader calls both the user's function and the reference, then c
 
 ## Known gaps / next steps
 
-- Tracks 1–7 and 11 are written; Tracks 8–10 (R internals, statistics, capstones) are not. CLAUDE.md §4 has the curriculum and §7 the next steps.
+- Tracks 1–7, 9 and 11 are written; Track 10 (capstones) is not. There is no Track 8. CLAUDE.md §4 has the curriculum and §7 the next steps.
 - The soft interrupt didn't stop a bare `repeat {}` in testing, so the worker-restart fallback is what actually ends runaway loops.
 - `grader.R` runs in the same R session as user code. A determined user can tamper with `.leetr`. That's fine for practice, but don't use it for anything high-stakes.

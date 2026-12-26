@@ -1,0 +1,76 @@
+id: 03-bootstrap
+title: "The bootstrap: how sure can one sample make you?"
+key_idea: >-
+  You have one sample, but would like to know how much your result would
+  change with another one. The bootstrap lets the sample play the
+  population: draw n values from it with replacement, compute the statistic
+  again, and repeat a few thousand times. The spread of those results is the
+  standard error, and their middle 95% is a confidence interval. It works
+  for almost any statistic, also where you know no formula.
+subskills:
+  - {id: bt-resample, name: "Resample the same size, with replacement"}
+  - {id: bt-se, name: "The sd of the bootstrap results is the standard error"}
+  - {id: bt-ci, name: "The middle 95% is a confidence interval"}
+  - {id: bt-rows, name: "Resample whole rows, so pairs stay together"}
+  - {id: bt-limits, name: "The bootstrap adds no new information"}
+readings:
+  - {label: "IMS 12, Confidence intervals with bootstrapping", url: "https://openintro-ims.netlify.app/foundations-bootstrapping"}
+  - {label: "MDSR 9, Statistical foundations", url: "https://mdsr-book.github.io/mdsr3e/09-foundations.html"}
+  - {label: "STAT 7500 primer ch. 11 (statistical programming)", url: ""}
+
+predict:
+  skill: bt-limits
+  code: |
+    mass <- na.omit(penguins$body_mass_g)
+    set.seed(8)
+    s <- sample(mass, 30)
+    boot <- replicate(5000, mean(sample(s, replace = TRUE)))
+    mean(boot)
+  ask: "All penguins together weigh 4,202 g on average. Our sample s of 30 happens to have a mean of 4,412 g. We resample s 5,000 times. Around which value do the bootstrap means lie?"
+  options:
+    - {choice: "4,412 g, the mean of our sample", correct: true}
+    - choice: "4,202 g, the true mean"
+      misconception: bootstrap-finds-the-truth
+      probe: "The resamples are drawn from s. Does any of these 5,000 rounds look at a penguin that isn't in s?"
+    - choice: "Halfway between the two"
+      misconception: bootstrap-corrects-bias
+      probe: "Which line of the code knows about 4,202?"
+  verify: 'abs(result - 4412) < 10'
+
+probes:
+  - id: p-no-replace
+    skill: bt-resample
+    ask: "Someone forgets replace = TRUE: replicate(1000, mean(sample(s))). What do they get?"
+    options:
+      - {choice: "1,000 times the same mean", correct: true}
+      - choice: "Almost the same as with replacement"
+        misconception: replacement-is-a-detail
+        probe: "s has 30 values, and you draw 30 without putting any back. Which values are in your resample?"
+      - choice: "An error"
+        misconception: replacement-required
+        probe: "sample(s) without more arguments is allowed. What does it do to s?"
+    right_followup: "Are you sure? In a proper resample, how many of the 30 values are missing on average?"
+    explain: >-
+      Without replacement, drawing 30 of 30 values only shuffles them, and
+      the mean of shuffled values is the same. Replacement is what makes the
+      resamples differ: some values come twice or more, others not at all. On
+      average about 37% of the values are missing from a resample.
+    verify: '{ set.seed(1); s <- sample(mpg$hwy, 30); all(abs(replicate(100, mean(sample(s))) - mean(s)) < 1e-9) && abs(mean(replicate(4000, 1 - length(unique(sample(30, replace = TRUE))) / 30)) - 0.37) < 0.01 }'
+  - id: p-more-resamples
+    skill: bt-limits
+    ask: "Your interval is too wide for your taste. You go from 1,000 to 100,000 resamples. What happens to it?"
+    options:
+      - {choice: "Its ends get more stable, but the width stays about the same", correct: true}
+      - choice: "It gets ten times narrower"
+        misconception: resamples-are-data
+        probe: "sqrt(100) is 10, but what did you make 100 times more of: penguins, or computations with the same penguins?"
+      - choice: "It gets wider, because there are more extreme results"
+        misconception: interval-is-the-range
+        probe: "There are more extreme results, but also more ordinary ones. What share of them lies outside the middle 95%?"
+    right_followup: "Are you sure? What would make the interval narrower?"
+    explain: >-
+      The width comes from the size of your sample. Resamples are only a way
+      to measure it, and more of them measure it more precisely. To get a
+      narrower interval you need more data: four times as many penguins for
+      half the width.
+    verify: '{ set.seed(1); x <- mpg$hwy; w <- function(r) diff(quantile(replicate(r, mean(sample(x, replace = TRUE))), c(0.025, 0.975))); abs(w(1000) / w(20000) - 1) < 0.1 }'
